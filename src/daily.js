@@ -23,41 +23,15 @@ const Daily = (() => {
     return m >= 60 ? `${Math.floor(m / 60)} ч ${m % 60} мин` : n(m, 'минуту', 'минуты', 'минут');
   }
 
-  // ----- воспроизводимый генератор -----
-  function seeded(str) {
-    let h = 1779033703 ^ str.length;
-    for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; }
-    let a = h >>> 0;
-    return () => {
-      a = a + 0x6D2B79F5 | 0;
-      let t = Math.imul(a ^ a >>> 15, 1 | a);
-      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-      return ((t ^ t >>> 14) >>> 0) / 4294967296;
-    };
-  }
-  const count = a => a.reduce((s, v) => s + (v ? 1 : 0), 0);
-  // из нескольких «сложных» берём самую трудную: где чаще нужны приёмы сложнее одиночек
-  const GEN = {
-    suguru: { tries: 4, make: () => Suguru.generate('hard'), score: p => Suguru.logicSolve(Suguru.buildGeo(p.reg), p.givens, 2).tricks * 10 - count(p.givens) },
-    sudoku: { tries: 3, make: () => Sudoku12.generate('hard'), score: p => Sudoku12.logicSolve(p.givens, 2).tricks * 10 - count(p.givens) },
-    killer: { tries: 2, make: () => Killer.generate('hard'), score: p => Killer.logicSolve(p.givens, Killer.buildGeo(p.cages), 3).tricks * 10 - p.cages.length },
-  };
-  function build(gid, date) {
-    const g = GEN[gid], orig = Math.random;
-    Math.random = seeded(`logicgames-daily:${gid}:${date}:v1`);
-    try {
-      let best = null, bs = -Infinity;
-      for (let k = 0; k < g.tries; k++) { const p = g.make(), s = g.score(p); if (s > bs) { bs = s; best = p; } }
-      return best;
-    } finally { Math.random = orig; }
-  }
-  function puzzle(gid, date) {
-    let c = null;
-    try { c = JSON.parse(localStorage.getItem(CACHE) || 'null'); } catch (e) {}
-    if (!c || c.v !== 1) c = { v: 1, items: {} };
+  // ----- поля задач дня -----
+  // строятся генератором с зерном «игра + дата» (см. DailyGen), готовые хранятся на устройстве
+  const readCache = () => { let c = null; try { c = JSON.parse(localStorage.getItem(CACHE) || 'null'); } catch (e) {} return c && c.v === 1 ? c : { v: 1, items: {} }; };
+  async function puzzle(gid, date) {
     const k = gid + ':' + date;
+    let c = readCache();
     if (!c.items[k]) {
-      c.items[k] = build(gid, date);
+      const p = await Gen.make(gid, null, date);
+      c = readCache(); c.items[k] = p;
       const keys = Object.keys(c.items);
       if (keys.length > 12) keys.sort((a, b) => a.slice(-10).localeCompare(b.slice(-10))).slice(0, keys.length - 12).forEach(x => delete c.items[x]);
       try { localStorage.setItem(CACHE, JSON.stringify(c)); } catch (e) {}
@@ -141,20 +115,20 @@ const Daily = (() => {
   let lastDay = '';
   function changed() {
     if (typeof GAMES === 'undefined') return;
-    for (const k in GAMES) { const el = $('screen-' + k); if (el) el.classList.toggle('is-daily', !!GAMES[k].app.daily()); }
+    for (const k in GAMES) { const el = $('screen-' + k); if (el) el.classList.toggle('is-daily', !!dailyOf(k)); }
     renderBar();
   }
   function renderBar() {
     const bar = $('dailyBar'); if (!bar) return;
     const t = today(); lastDay = t;
-    const s = streak(), playing = GAMES[cur()].app.daily();
+    const s = streak(), playing = dailyOf(cur());
     if (playing) {
       const g = GAMES[cur()];
       bar.className = 'daily-bar in-daily';
       bar.innerHTML = `<button class="db-main" id="dbOpen"><span class="db-cal"><b>${+playing.slice(8)}</b><small>${MONTHS_GEN[+playing.slice(5, 7) - 1].slice(0, 3)}</small></span>
         <span class="db-txt"><b>${playing === t ? 'Задача дня' : 'Задача ' + human(playing)}</b><small>${g.title} · повышенная сложность</small></span></button>
         <button class="db-exit" id="dbExit">Выйти<span aria-hidden="true">×</span></button>`;
-      $('dbExit').onclick = () => GAMES[cur()].app.leaveDaily();
+      $('dbExit').onclick = () => { const a = GAMES[cur()].app; if (a) a.leaveDaily(); };
     } else {
       const done = ORDER.filter(g => rec(t, g)).length;
       const sub = s.todayDone ? (done < 3 ? `Серия продлена · решено ${done} из 3` : 'Все три решены, до завтра!')
@@ -178,7 +152,7 @@ const Daily = (() => {
     if (!keep || !month) month = selDay.slice(0, 7);
     const s = streak(), x = stats();
     const card = gid => {
-      const g = GAMES[gid], r = rec(selDay, gid), prog = GAMES[gid].app.daily() === selDay;
+      const g = GAMES[gid], r = rec(selDay, gid), prog = dailyOf(gid) === selDay;
       const state = r ? `<em class="ok">✓ ${fmt(r.t)}</em>` : prog ? '<em class="go">Играю</em>' : '<em>Начать</em>';
       return `<button class="dl-card ${r ? 'done' : ''}" data-g="${gid}" ${r ? 'disabled' : ''}>
         <span class="game-ico ${gid}" aria-hidden="true"></span>

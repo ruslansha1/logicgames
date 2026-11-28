@@ -28,13 +28,12 @@ const SuguruApp = (() => {
     level = lvl;
     $('loading').hidden = false;
     const tok = ++gen;
-    setTimeout(() => {
+    Gen.make('suguru', lvl).then(p => {
       if (tok !== gen) return;
-      const p = Suguru.generate(lvl);
       S = fresh(p);
       $('loading').hidden = true;
       setup(); save(); Track.start('suguru');
-    }, 30);
+    });
   }
 
   function setup() {
@@ -243,9 +242,8 @@ const SuguruApp = (() => {
     if (S && S.daily === date) { S.sel = -1; setup(); Daily.changed(); return; }
     const tok = ++gen, ld = $('loading');
     ld.textContent = 'Готовлю задачу дня…'; ld.hidden = false;
-    setTimeout(() => {
+    Daily.puzzle('suguru', date).then(p => {
       if (tok !== gen) return;
-      const p = Daily.puzzle('suguru', date);
       if (S && S.daily) { if (!S.done) D[S.daily] = S; } else if (S) F = S;
       const isNew = !D[date];
       S = D[date] || fresh(p, date); delete D[date];
@@ -253,7 +251,7 @@ const SuguruApp = (() => {
       ld.hidden = true; ld.textContent = 'Рисую новое поле…';
       setup(); save(); if (isNew) Track.start('suguru');
       Daily.changed();
-    }, 30);
+    });
   }
   function leaveDaily() {
     if (!S || !S.daily) return;
@@ -314,9 +312,9 @@ const SuguruApp = (() => {
     try { if (!localStorage.getItem(Profiles.key(KEY + '-seen'))) { localStorage.setItem(Profiles.key(KEY + '-seen'), '1'); rules(); } } catch (e) {}
   }
   load();
-  Track.register('suguru', { title: 'Сугуру', speed: [600, 360, 240] });
   addEventListener('pagehide', () => S && save());
   addEventListener('lg-save', () => S && save());
   document.addEventListener('visibilitychange', () => { if (document.hidden && S) save(); });
   return { show, openDaily, leaveDaily, daily: () => (S && S.daily) || null, tick, keydown, rules, solved: () => Track.wins('suguru') };
 })();
+GAMES.suguru.app = SuguruApp;

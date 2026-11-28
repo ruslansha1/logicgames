@@ -1,0 +1,32 @@
+// Офлайн-кэш: все файлы приложения скачиваются заранее, запуск идёт из кэша.
+// Файл собирается скриптом src/build.py: версия меняется сама при любой правке,
+// и телефон скачивает новую версию в фоне.
+const CACHE = 'logicgames-__VERSION__';
+const FILES = __FILES__;
+self.addEventListener('install', e => {
+  // cache: 'reload' — мимо HTTP-кэша, иначе GitHub Pages до 10 минут отдаёт старые файлы
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))));
+});
+self.addEventListener('message', e => { if (e.data === 'skip') self.skipWaiting(); });
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('logicgames-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', e => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin === location.origin) {
+    // свои файлы: сразу из кэша, страница — всегда index.html из кэша
+    const key = req.mode === 'navigate' ? 'index.html' : req;
+    e.respondWith(caches.open(CACHE).then(c => c.match(key, { ignoreSearch: true }).then(hit => hit || fetch(req).then(r => {
+      if (r.ok && req.mode !== 'navigate') c.put(req, r.clone());
+      return r;
+    }))));
+    return;
+  }
+  // шрифты и прочее со стороны: из кэша, если уже скачано, иначе из сети с сохранением
+  e.respondWith(caches.open('ext-files-v1').then(c => c.match(req).then(hit => hit || fetch(req).then(r => {
+    if (r.ok || r.type === 'opaque') c.put(req, r.clone());
+    return r;
+  }))));
+});
