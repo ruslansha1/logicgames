@@ -147,6 +147,8 @@ const KillerApp = (() => {
     $('ksPad').classList.toggle('noting', notesMode);
     $('ksHints').textContent = S.hints;
     $('ksSolved').textContent = Track.wins('killer');
+    $('ksUndoBtn').disabled = S.done || !S.history.length;
+    $('ksRedoBtn').disabled = S.done || !(S.redo && S.redo.length);
     $('ksTimer').textContent = fmt(S.elapsed);
   }
 
@@ -155,6 +157,7 @@ const KillerApp = (() => {
   function snapshot() {
     S.history.push([S.vals.slice(), S.notes.slice()]);
     if (S.history.length > 300) S.history.shift();
+    S.redo = [];
   }
 
   function input(n) {
@@ -163,21 +166,29 @@ const KillerApp = (() => {
     snapshot();
     if (notesMode && !S.vals[i]) {
       S.notes[i] ^= 1 << (n - 1);
+      Fx.note();
     } else {
       S.vals[i] = S.vals[i] === n ? 0 : n;
       if (S.vals[i]) { const ok = n === S.p.solution[i]; if (!ok) S.mistakes = (S.mistakes || 0) + 1; Track.move('killer', ok); }
       if (S.vals[i]) for (const p of geo.peers[i]) S.notes[p] &= ~(1 << (n - 1));
+      if (!S.vals[i]) Fx.soft(); else if (conflicts().has(i)) Fx.bad(); else Fx.put();
     }
     afterMove();
   }
   function erase() {
     const i = S.sel;
     if (i < 0 || S.done || S.p.givens[i] || (!S.vals[i] && !S.notes[i])) return;
-    snapshot(); S.vals[i] = 0; S.notes[i] = 0; afterMove();
+    snapshot(); S.vals[i] = 0; S.notes[i] = 0; Fx.soft(); afterMove();
   }
   function undo() {
     if (S.done || !S.history.length) return;
-    [S.vals, S.notes] = S.history.pop(); afterMove();
+    (S.redo = S.redo || []).push([S.vals.slice(), S.notes.slice()]);
+    [S.vals, S.notes] = S.history.pop(); Fx.soft(); afterMove();
+  }
+  function redo() {
+    if (S.done || !S.redo || !S.redo.length) return;
+    S.history.push([S.vals.slice(), S.notes.slice()]);
+    [S.vals, S.notes] = S.redo.pop(); Fx.soft(); afterMove();
   }
   function afterMove() {
     // верно собранные клетки-суммы идут в достижение, каждая один раз за партию
@@ -355,6 +366,7 @@ const KillerApp = (() => {
         .then(ok => ok && newGame(S.p.difficulty));
     };
     $('ksUndoBtn').onclick = undo;
+    $('ksRedoBtn').onclick = redo;
     $('ksEraseBtn').onclick = erase;
     $('ksNotesBtn').onclick = () => { notesMode = !notesMode; $('ksNotesBtn').setAttribute('aria-pressed', String(notesMode)); render(); };
     $('ksHintBtn').onclick = askHint;
@@ -365,7 +377,7 @@ const KillerApp = (() => {
     if (k >= '1' && k <= '9') input(+k);
     else if (k === 'backspace' || k === 'delete' || k === '0') erase();
     else if (k === 'n' || k === 'т') $('ksNotesBtn').click();
-    else if ((e.metaKey || e.ctrlKey) && k === 'z') undo();
+    else if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'z') { e.shiftKey ? redo() : undo(); e.preventDefault(); }
     else if (e.key.startsWith('Arrow')) {
       const i = S.sel < 0 ? 40 : S.sel, r = E.rowOf(i), c = E.colOf(i);
       const [dr, dc] = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];

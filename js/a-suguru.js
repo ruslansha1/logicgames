@@ -107,6 +107,8 @@ const SuguruApp = (() => {
     $('pad').classList.toggle('noting', notesMode);
     $('hintsUsed').textContent = S.hints;
     $('solved').textContent = Track.wins('suguru');
+    $('undoBtn').disabled = S.done || !S.history.length;
+    $('redoBtn').disabled = S.done || !(S.redo && S.redo.length);
     $('timer').textContent = fmt(S.elapsed);
   }
 
@@ -115,6 +117,7 @@ const SuguruApp = (() => {
   function snapshot() {
     S.history.push([S.vals.slice(), S.notes.slice()]);
     if (S.history.length > 300) S.history.shift();
+    S.redo = [];
   }
 
   let notesMode = false;
@@ -124,21 +127,29 @@ const SuguruApp = (() => {
     snapshot();
     if (notesMode && !S.vals[i]) {
       S.notes[i] ^= 1 << (n - 1);
+      Fx.note();
     } else {
       S.vals[i] = S.vals[i] === n ? 0 : n;
       if (S.vals[i]) { const ok = n === S.p.solution[i]; if (!ok) S.mistakes = (S.mistakes || 0) + 1; Track.move('suguru', ok); }
       if (S.vals[i]) for (const p of geo.peers[i]) S.notes[p] &= ~(1 << (n - 1));
+      if (!S.vals[i]) Fx.soft(); else if (conflicts().has(i)) Fx.bad(); else Fx.put();
     }
     afterMove();
   }
   function erase() {
     const i = S.sel;
     if (i < 0 || S.done || S.p.givens[i] || (!S.vals[i] && !S.notes[i])) return;
-    snapshot(); S.vals[i] = 0; S.notes[i] = 0; afterMove();
+    snapshot(); S.vals[i] = 0; S.notes[i] = 0; Fx.soft(); afterMove();
   }
   function undo() {
     if (S.done || !S.history.length) return;
-    [S.vals, S.notes] = S.history.pop(); afterMove();
+    (S.redo = S.redo || []).push([S.vals.slice(), S.notes.slice()]);
+    [S.vals, S.notes] = S.history.pop(); Fx.soft(); afterMove();
+  }
+  function redo() {
+    if (S.done || !S.redo || !S.redo.length) return;
+    S.history.push([S.vals.slice(), S.notes.slice()]);
+    [S.vals, S.notes] = S.redo.pop(); Fx.soft(); afterMove();
   }
   function afterMove() {
     render(); save();
@@ -284,6 +295,7 @@ const SuguruApp = (() => {
         .then(ok => ok && newGame(S.p.difficulty));
     };
     $('undoBtn').onclick = undo;
+    $('redoBtn').onclick = redo;
     $('eraseBtn').onclick = erase;
     $('notesBtn').onclick = () => { notesMode = !notesMode; $('notesBtn').setAttribute('aria-pressed', String(notesMode)); render(); };
     $('hintBtn').onclick = askHint;
@@ -293,7 +305,7 @@ const SuguruApp = (() => {
     if (e.key >= '1' && e.key <= '5') input(+e.key);
     else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') erase();
     else if (e.key === 'n' || e.key === 'т') $('notesBtn').click();
-    else if ((e.metaKey || e.ctrlKey) && e.key === 'z') undo();
+    else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.shiftKey ? redo() : undo(); e.preventDefault(); }
     else if (e.key.startsWith('Arrow')) {
       const i = S.sel < 0 ? 40 : S.sel, r = (i / 9) | 0, c = i % 9;
       const [dr, dc] = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];

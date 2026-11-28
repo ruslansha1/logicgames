@@ -189,13 +189,13 @@ const NonogramApp = (() => {
     if (S.done || !S.hist.length) return;
     const ch = S.hist.pop(); S.redo.push(ch);
     for (const [i, from] of ch) S.st[i] = from;
-    afterMove();
+    Fx.soft(); afterMove();
   }
   function redo() {
     if (S.done || !S.redo.length) return;
     const ch = S.redo.pop(); S.hist.push(ch);
     for (const [i, , to] of ch) S.st[i] = to;
-    afterMove();
+    Fx.soft(); afterMove();
   }
   function afterMove() {
     render(); save();
@@ -259,6 +259,7 @@ const NonogramApp = (() => {
     if (drag.touched.has(i) || S.st[i] !== drag.from) return;
     drag.touched.set(i, S.st[i]);
     S.st[i] = drag.to;
+    if (drag.to) Fx.cell(); else if (drag.touched.size === 1) Fx.soft();
     render();
   }
   function onUp(e) {

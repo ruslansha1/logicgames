@@ -107,6 +107,8 @@ const SudokuApp = (() => {
     $('sdPad').classList.toggle('noting', notesMode);
     $('sdHints').textContent = S.hints;
     $('sdSolved').textContent = Track.wins('sudoku');
+    $('sdUndoBtn').disabled = S.done || !S.history.length;
+    $('sdRedoBtn').disabled = S.done || !(S.redo && S.redo.length);
     $('sdTimer').textContent = fmt(S.elapsed);
   }
 
@@ -115,6 +117,7 @@ const SudokuApp = (() => {
   function snapshot() {
     S.history.push([S.vals.slice(), S.notes.slice()]);
     if (S.history.length > 300) S.history.shift();
+    S.redo = [];
   }
 
   function input(n) {
@@ -123,21 +126,29 @@ const SudokuApp = (() => {
     snapshot();
     if (notesMode && !S.vals[i]) {
       S.notes[i] ^= 1 << (n - 1);
+      Fx.note();
     } else {
       S.vals[i] = S.vals[i] === n ? 0 : n;
       if (S.vals[i]) { const ok = n === S.p.solution[i]; if (!ok) S.mistakes = (S.mistakes || 0) + 1; Track.move('sudoku', ok); }
       if (S.vals[i]) for (const p of E.PEERS[i]) S.notes[p] &= ~(1 << (n - 1));
+      if (!S.vals[i]) Fx.soft(); else if (conflicts().has(i)) Fx.bad(); else Fx.put();
     }
     afterMove();
   }
   function erase() {
     const i = S.sel;
     if (i < 0 || S.done || S.p.givens[i] || (!S.vals[i] && !S.notes[i])) return;
-    snapshot(); S.vals[i] = 0; S.notes[i] = 0; afterMove();
+    snapshot(); S.vals[i] = 0; S.notes[i] = 0; Fx.soft(); afterMove();
   }
   function undo() {
     if (S.done || !S.history.length) return;
-    [S.vals, S.notes] = S.history.pop(); afterMove();
+    (S.redo = S.redo || []).push([S.vals.slice(), S.notes.slice()]);
+    [S.vals, S.notes] = S.history.pop(); Fx.soft(); afterMove();
+  }
+  function redo() {
+    if (S.done || !S.redo || !S.redo.length) return;
+    S.history.push([S.vals.slice(), S.notes.slice()]);
+    [S.vals, S.notes] = S.redo.pop(); Fx.soft(); afterMove();
   }
   function afterMove() {
     render(); save();
@@ -289,6 +300,7 @@ const SudokuApp = (() => {
         .then(ok => ok && newGame(S.p.difficulty));
     };
     $('sdUndoBtn').onclick = undo;
+    $('sdRedoBtn').onclick = redo;
     $('sdEraseBtn').onclick = erase;
     $('sdNotesBtn').onclick = () => { notesMode = !notesMode; $('sdNotesBtn').setAttribute('aria-pressed', String(notesMode)); render(); };
     $('sdHintBtn').onclick = askHint;
@@ -300,7 +312,7 @@ const SudokuApp = (() => {
     else if (abc[k] && !e.metaKey && !e.ctrlKey) input(abc[k]);
     else if (k === 'backspace' || k === 'delete' || k === '0') erase();
     else if (k === 'n' || k === 'т') $('sdNotesBtn').click();
-    else if ((e.metaKey || e.ctrlKey) && k === 'z') undo();
+    else if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'z') { e.shiftKey ? redo() : undo(); e.preventDefault(); }
     else if (e.key.startsWith('Arrow')) {
       const i = S.sel < 0 ? 66 : S.sel, r = E.rowOf(i), c = E.colOf(i);
       const [dr, dc] = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
