@@ -587,6 +587,10 @@ svg.lines .cage.on .dash { stroke: var(--accent); stroke-width: .05; opacity: 1;
 .ap-card em { font-style: normal; font-size: 14px; opacity: .85; line-height: 1.35; position: relative; }
 .ap-tap { font-size: 11px; opacity: .5; margin-top: 8px; position: relative; }
 @media (prefers-reduced-motion: reduce) { .ap-rays, .ach-party .ap-medal, .ach-party .ap-bits i, .sc-daily::before, .db-main.pulse::after, .daily-bar.lit .db-flame, .dl-fire { animation: none !important; } .ap-card { transition: none; } }
+.upd-bar { position: fixed; left: 50%; top: calc(10px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 12px;
+  background: var(--ink); color: var(--paper); padding: 8px 8px 8px 16px; border-radius: 14px; box-shadow: var(--shadow); font-size: 14px; font-weight: 600; white-space: nowrap; animation: up .3s ease-out; }
+.upd-bar button { border: 0; background: var(--accent); color: #fff; font-weight: 700; padding: 8px 12px; border-radius: 10px; }
+@keyframes up { from { opacity: 0; transform: translate(-50%, -12px); } }
 @media (max-width: 360px) { .badges { gap: 6px; } .badge-medal { width: 50px; height: 50px; } .pf-stats b { font-size: 16px; } .brand h1 { font-size: 22px; } .games-btn { padding: 0 9px 0 8px; } }
 @media (prefers-reduced-motion: reduce) { .cell.hint, .sheet, .badge.new .badge-medal, .ach-toast-medal, .ach-toast-medal i, .ach-detail .ach-big::before, .pf-showcase::before, .avatar-btn.dot::after { animation: none !important; } .pad button, .ach-toast { transition: none; } }
 @media (max-height: 640px) { .ng-modes button { height: 44px; } .pad button { height: 48px; } .pad.sd button { height: 42px; } .pad.ks button { height: 46px; } .app, .screen { gap: 10px; } }

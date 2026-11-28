@@ -30,13 +30,12 @@ const KillerApp = (() => {
     level = lvl;
     $('ksLoading').hidden = false;
     const tok = ++gen;
-    setTimeout(() => {
+    Gen.make('killer', lvl).then(p => {
       if (tok !== gen) return;
-      const p = E.generate(lvl);
       S = fresh(p);
       $('ksLoading').hidden = true;
       setup(); save(); Track.start('killer');
-    }, 30);
+    });
   }
 
   function setup() {
@@ -314,9 +313,8 @@ const KillerApp = (() => {
     if (S && S.daily === date) { S.sel = -1; setup(); Daily.changed(); return; }
     const tok = ++gen, ld = $('ksLoading');
     ld.textContent = 'Готовлю задачу дня…'; ld.hidden = false;
-    setTimeout(() => {
+    Daily.puzzle('killer', date).then(p => {
       if (tok !== gen) return;
-      const p = Daily.puzzle('killer', date);
       if (S && S.daily) { if (!S.done) D[S.daily] = S; } else if (S) F = S;
       const isNew = !D[date];
       S = D[date] || fresh(p, date); delete D[date];
@@ -324,7 +322,7 @@ const KillerApp = (() => {
       ld.hidden = true; ld.textContent = 'Рисую новое поле…';
       setup(); save(); if (isNew) Track.start('killer');
       Daily.changed();
-    }, 30);
+    });
   }
   function leaveDaily() {
     if (!S || !S.daily) return;
@@ -386,17 +384,9 @@ const KillerApp = (() => {
     try { if (!localStorage.getItem(Profiles.key(KEY + '-seen'))) { localStorage.setItem(Profiles.key(KEY + '-seen'), '1'); rules(); } } catch (e) {}
   }
   load();
-  Track.register('killer', {
-    title: 'Киллер-судоку', speed: [1800, 1200, 780],
-    extra: (g, n) => [
-      { id: 'killer-cages', icon: 'calc', title: 'Калькулятор', tiers: [50, 250, 1000], val: () => (g().extra || {}).cages || 0,
-        desc: t => `Верно заполни ${n(t, 'клетку-сумму', 'клетки-суммы', 'клеток-сумм')}` },
-      { id: 'killer-cold', icon: 'snow', title: 'Хладнокровие', tiers: [1, 5, 20], val: () => (g().perfect || {}).hard || 0,
-        desc: t => `Реши сложное киллер-судоку без подсказок и ошибок${t > 1 ? ` ${n(t, 'раз', 'раза', 'раз')}` : ''}` },
-    ],
-  });
   addEventListener('pagehide', () => S && save());
   addEventListener('lg-save', () => S && save());
   document.addEventListener('visibilitychange', () => { if (document.hidden && S) save(); });
   return { show, openDaily, leaveDaily, daily: () => (S && S.daily) || null, tick, keydown, rules, solved: () => Track.wins('killer') };
 })();
+GAMES.killer.app = KillerApp;

@@ -1,14 +1,9 @@
 // ===== Переключение между играми =====
-const GAMES = {
-  suguru: { app: SuguruApp, title: 'Сугуру', size: '9×9', about: 'Области с числами, одинаковые не касаются' },
-  sudoku: { app: SudokuApp, title: 'Судоку', size: '12×12', about: 'Числа 1–12 в строках, столбцах и блоках' },
-  killer: { app: KillerApp, title: 'Киллер-судоку', brand: 'Киллер', size: '9×9', about: 'Судоку, где вместо цифр подсказками служат суммы' },
-  nonogram: { app: NonogramApp, title: 'Нонограммы', brand: 'Ноно', size: '15–25', about: 'Японский кроссворд: закрась клетки по числам, и проступит картинка' },
-};
 const SHELL_KEY = 'logicgames-dalya-v1';
 let current = 'suguru';
 
 // daily: дата задачи дня, которую надо открыть в этой игре
+// код игры подгружается при первом открытии, пока он грузится, на поле видна надпись загрузки
 function switchTo(id, daily) {
   if (!GAMES[id]) id = 'suguru';
   current = id;
@@ -18,9 +13,20 @@ function switchTo(id, daily) {
   $('brandSize').textContent = g.size;
   document.title = `${g.title} для Дали`;
   if (!Profiles.locked) try { localStorage.setItem(Profiles.key(SHELL_KEY), JSON.stringify({ current })); } catch (e) {}
-  g.app.show(daily);
-  Daily.changed();
+  const ld = $('screen-' + id).querySelector('.loading'), wait = !g.app && ld, txt = ld && ld.textContent;
+  if (wait) ld.hidden = false;
+  return Loader.need(id).then(app => {
+    if (current !== id) return;
+    if (wait) { ld.hidden = true; ld.textContent = txt; }
+    app.show(daily);
+    Daily.changed();
+    splashDone();
+  }, () => {
+    if (ld) { ld.hidden = false; ld.textContent = 'Нет связи, не получилось загрузить игру. Проверь интернет и открой её снова.'; }
+    splashDone();
+  });
 }
+function splashDone() { document.documentElement.classList.add('ready'); }
 
 function pickGame() {
   $('gameBtn').classList.remove('fresh');
@@ -30,7 +36,7 @@ function pickGame() {
     <button class="game-card" data-game="${k}" aria-pressed="${k === current}">
       <span class="game-ico ${k}" aria-hidden="true"></span>
       <span class="game-txt"><b>${g.title} <i>${g.size}</i></b><small>${g.about}</small></span>
-      <span class="game-solved">${g.app.solved()}<small>решено</small></span>
+      <span class="game-solved">${Track.wins(k)}<small>решено</small></span>
     </button>`).join('');
   root.innerHTML = `<div class="sheet-back"><div class="sheet" role="dialog" aria-modal="true">
     <h2>Во что сыграем?</h2><div class="games">${items}</div>
@@ -42,12 +48,13 @@ function pickGame() {
 
 async function initShell() {
   $('gameBtn').onclick = pickGame;
-  $('rulesBtn').onclick = () => GAMES[current].app.rules();
+  $('rulesBtn').onclick = () => { const a = GAMES[current].app; if (a) a.rules(); };
   document.addEventListener('keydown', e => {
-    if ($('sheetRoot').innerHTML) return;
-    GAMES[current].app.keydown(e);
+    const a = GAMES[current].app;
+    if ($('sheetRoot').innerHTML || !a) return;
+    a.keydown(e);
   });
-  setInterval(() => { if (!document.hidden) { GAMES[current].app.tick(); Daily.tick(); } }, 1000);
+  setInterval(() => { if (!document.hidden) { const a = GAMES[current].app; if (a) a.tick(); Daily.tick(); } }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) Daily.tick(); });
   Track.initUI();
   await Profiles.welcome();

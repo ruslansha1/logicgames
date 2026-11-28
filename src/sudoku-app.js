@@ -29,13 +29,12 @@ const SudokuApp = (() => {
     level = lvl;
     $('sdLoading').hidden = false;
     const tok = ++gen;
-    setTimeout(() => {
+    Gen.make('sudoku', lvl).then(p => {
       if (tok !== gen) return;
-      const p = E.generate(lvl);
       S = fresh(p);
       $('sdLoading').hidden = true;
       setup(); save(); Track.start('sudoku');
-    }, 30);
+    });
   }
 
   function setup() {
@@ -248,9 +247,8 @@ const SudokuApp = (() => {
     if (S && S.daily === date) { S.sel = -1; setup(); Daily.changed(); return; }
     const tok = ++gen, ld = $('sdLoading');
     ld.textContent = 'Готовлю задачу дня…'; ld.hidden = false;
-    setTimeout(() => {
+    Daily.puzzle('sudoku', date).then(p => {
       if (tok !== gen) return;
-      const p = Daily.puzzle('sudoku', date);
       if (S && S.daily) { if (!S.done) D[S.daily] = S; } else if (S) F = S;
       const isNew = !D[date];
       S = D[date] || fresh(p, date); delete D[date];
@@ -258,7 +256,7 @@ const SudokuApp = (() => {
       ld.hidden = true; ld.textContent = 'Рисую новое поле…';
       setup(); save(); if (isNew) Track.start('sudoku');
       Daily.changed();
-    }, 30);
+    });
   }
   function leaveDaily() {
     if (!S || !S.daily) return;
@@ -321,9 +319,9 @@ const SudokuApp = (() => {
     try { if (!localStorage.getItem(Profiles.key(KEY + '-seen'))) { localStorage.setItem(Profiles.key(KEY + '-seen'), '1'); rules(); } } catch (e) {}
   }
   load();
-  Track.register('sudoku', { title: 'Судоку 12×12', speed: [2100, 1380, 900] });
   addEventListener('pagehide', () => S && save());
   addEventListener('lg-save', () => S && save());
   document.addEventListener('visibilitychange', () => { if (document.hidden && S) save(); });
   return { show, openDaily, leaveDaily, daily: () => (S && S.daily) || null, tick, keydown, rules, solved: () => Track.wins('sudoku') };
 })();
+GAMES.sudoku.app = SudokuApp;

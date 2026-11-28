@@ -29,12 +29,12 @@ const NonogramApp = (() => {
     level = lvl;
     $('ngLoading').hidden = false;
     const tok = ++gen;
-    setTimeout(() => {
+    Gen.make('nonogram', lvl).then(p => {
       if (tok !== gen) return;
-      S = fresh(E.generate(lvl));
+      S = fresh(p);
       $('ngLoading').hidden = true;
       setup(); save(); Track.start(GID);
-    }, 30);
+    });
   }
 
   // ----- поле -----
@@ -424,17 +424,9 @@ const NonogramApp = (() => {
     try { if (!localStorage.getItem(Profiles.key(KEY + '-seen'))) { localStorage.setItem(Profiles.key(KEY + '-seen'), '1'); rules(); } } catch (e) {}
   }
   load();
-  Track.register(GID, {
-    title: 'Нонограммы', speed: [1500, 900, 540],
-    extra: (g, n) => [
-      { id: 'nonogram-cells', icon: 'brush', title: 'Кисть мастера', tiers: [500, 3000, 15000], val: () => (g().extra || {}).cells || 0,
-        desc: t => `Верно закрась ${n(t, 'клетку', 'клетки', 'клеток')} в нонограммах` },
-      { id: 'nonogram-pure', icon: 'pixel', title: 'Чистый холст', tiers: [1, 5, 20], val: () => (g().perfect || {}).hard || 0,
-        desc: t => `Разгадай самую большую нонограмму 25×25 без подсказок и ошибок${t > 1 ? ` ${n(t, 'раз', 'раза', 'раз')}` : ''}` },
-    ],
-  });
   addEventListener('pagehide', () => S && save());
   addEventListener('lg-save', () => S && save());
   document.addEventListener('visibilitychange', () => { if (document.hidden && S) save(); });
   return { show, openDaily() {}, leaveDaily() {}, daily: () => null, tick, keydown, rules, solved: () => Track.wins(GID) };
 })();
+GAMES.nonogram.app = NonogramApp;
