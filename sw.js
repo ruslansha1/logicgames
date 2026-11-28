@@ -1,7 +1,7 @@
 // Офлайн-кэш: все файлы приложения скачиваются заранее, запуск идёт из кэша.
 // Файл собирается скриптом src/build.py: версия меняется сама при любой правке,
 // и телефон скачивает новую версию в фоне.
-const CACHE = 'logicgames-57fe692f73';
+const CACHE = 'logicgames-4984f9878d';
 const FILES = ["./", "index.html", "js/a-killer.js", "js/a-nonogram.js", "js/a-sudoku.js", "js/a-suguru.js", "js/core.js", "js/dailygen.js", "js/e-killer.js", "js/e-nonogram.js", "js/e-sudoku.js", "js/e-suguru.js", "js/worker.js", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png", "fonts/manrope-cyrillic.woff2", "fonts/manrope-latin.woff2", "fonts/unbounded-cyrillic.woff2", "fonts/unbounded-latin.woff2"];
 self.addEventListener('install', e => {
   // cache: 'reload' — мимо HTTP-кэша, иначе GitHub Pages до 10 минут отдаёт старые файлы
