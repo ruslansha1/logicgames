@@ -69,6 +69,7 @@ const Track = (() => {
   function hint(gid) { G(gid).hints++; check(); save(); }
   function tick(gid) { G(gid).time++; if (++ticks % 15 === 0) { check(); save(); } }
   function win(gid, { lvl, elapsed, hints, mistakes }) {
+    Fx.win();
     const g = G(gid);
     g.wins[lvl] = (g.wins[lvl] || 0) + 1;
     const record = !hints && (!g.best[lvl] || elapsed < g.best[lvl]);
@@ -212,6 +213,7 @@ const Track = (() => {
     const it = queue.shift();
     if (!it) { showing = false; return; }
     showing = true;
+    Fx.ach();
     const [d, tier] = it, names = tierNames(d.tiers.length), t = names[tier - 1];
     if (d.group === 'daily') return celebrate(d, tier, t, names);
     const el = document.createElement('button');
@@ -372,6 +374,17 @@ const Track = (() => {
         <span class="chev">›</span></button>`; })() : ''}
       <h3 class="sc-group">По играм</h3>
       ${gameRows}
+      <h3 class="sc-group">Настройки</h3>
+      <div class="set-list">
+        <label class="set-row"><span><b>Звуки</b><small>Тихие щелчки и мелодия победы. На iPhone молчат в беззвучном режиме</small></span><input type="checkbox" class="toggle" id="setSound" ${Settings.get('sound') ? 'checked' : ''}></label>
+        <label class="set-row"><span><b>Вибрация</b><small>Лёгкий отклик на ходы (iPhone с iOS 18 и новее)</small></span><input type="checkbox" class="toggle" id="setHaptic" ${Settings.get('haptic') ? 'checked' : ''}></label>
+      </div>
+      <h3 class="sc-group">Резервная копия</h3>
+      <div class="pf-backup">
+        <button class="pf-bk" id="pfExport"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span><b>Сохранить в файл</b><small>Профиль, победы, достижения и начатые партии</small></span></button>
+        <button class="pf-bk" id="pfImport"><svg viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 21h14"/></svg><span><b>Загрузить из файла</b><small>Например, на новом телефоне</small></span></button>
+        <input type="file" id="pfFile" accept=".json,application/json,text/plain" hidden>
+      </div>
       <h3 class="sc-group">Игроки на этом устройстве</h3>
       <div class="pf-list">
         ${Profiles.list().map(p => `<button class="pf-row" data-id="${p.id}" aria-pressed="${p.id === me.id}">${Profiles.avatar(p)}<span>${Profiles.esc(p.name)}</span>${p.id === me.id ? '<em>играет сейчас</em>' : '<em>переключиться</em>'}</button>`).join('')}
@@ -383,6 +396,36 @@ const Track = (() => {
     $('pfEdit').onclick = async () => { await Profiles.edit(); renderAvatar(); profile(); };
     $('pfAdd').onclick = async () => { if (!(await Profiles.add())) profile(); };
     el.querySelectorAll('.pf-row[data-id]').forEach(b => b.onclick = () => Profiles.switchTo(b.dataset.id));
+    $('setSound').onchange = e => { Settings.set('sound', e.target.checked); if (e.target.checked) Fx.put(); };
+    $('setHaptic').onchange = e => { Settings.set('haptic', e.target.checked); if (e.target.checked) Fx.put(); };
+    $('pfExport').onclick = exportProfile;
+    $('pfImport').onclick = () => $('pfFile').click();
+    $('pfFile').onchange = e => { const f = e.target.files[0]; if (f) f.text().then(importProfile); };
+  }
+
+  // ----- резервная копия -----
+  async function exportProfile() {
+    const d = Profiles.backup(), name = `Головоломки — ${d.profile.name.replace(/[\\/:*?"<>|]/g, '')} — ${d.at.slice(0, 10)}.json`;
+    const blob = new Blob([JSON.stringify(d)], { type: 'application/json' });
+    try {
+      const file = new File([blob], name, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+  async function importProfile(text) {
+    const r = Profiles.readBackup(text);
+    if (!r) { await sheet({ title: 'Не тот файл', body: '<p>В этом файле нет профиля из «Головоломок». Выбери файл, который приложение сохранило кнопкой «Сохранить в файл».</p>', ok: 'Понятно' }); return profile(); }
+    const pr = r.d.profile, when = new Date(r.d.at).toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' });
+    let wins = 0; try { const s2 = JSON.parse(r.d.keys['logicgames-stats'] || '{}'); for (const g of Object.values(s2.games || {})) wins += Object.values(g.wins || {}).reduce((a, b) => a + b, 0); } catch (e) {}
+    const ok = await sheet({
+      title: r.exists ? `Заменить «${Profiles.esc(r.exists.name)}»?` : `Добавить «${Profiles.esc(pr.name)}»?`,
+      body: `<p>Копия от ${when}: ${n(wins, 'победа', 'победы', 'побед')}.${r.exists ? ' Текущий прогресс этого игрока на телефоне заменится данными из файла.' : ' Игрок появится на этом телефоне со всеми победами и достижениями.'}</p>`,
+      ok: r.exists ? 'Заменить' : 'Добавить', cancel: 'Отмена',
+    });
+    if (ok) Profiles.restore(r.d); else profile();
   }
   function renderAvatar() {
     const b = $('profileBtn'), me = Profiles.active();

@@ -58,6 +58,89 @@ function hearts() {
   })();
 }
 
+// ===== Настройки игрока =====
+// Хранятся у каждого профиля свои. Settings.get('sound') и т. д.
+const Settings = (() => {
+  const DEF = { sound: true, haptic: true };
+  const key = () => Profiles.key('logicgames-settings');
+  let cache = null;
+  function all() {
+    if (!cache) { try { cache = Object.assign({}, DEF, JSON.parse(localStorage.getItem(key()) || '{}')); } catch (e) { cache = Object.assign({}, DEF); } }
+    return cache;
+  }
+  return {
+    get: k => all()[k],
+    set(k, v) { all()[k] = v; if (!Profiles.locked) try { localStorage.setItem(key(), JSON.stringify(cache)); } catch (e) {} window.dispatchEvent(new CustomEvent('lg-settings', { detail: k })); },
+  };
+})();
+
+// ===== Звуки и вибрация =====
+// Звуки синтезируются на лету (файлов нет). На iPhone звук подчиняется беззвучному режиму.
+// Вибрация: на iPhone (iOS 18+) через системный переключатель, на Android через navigator.vibrate.
+// Звуки нарочно не зависят от того, верен ли ход, чтобы не подсказывать решение.
+const Fx = (() => {
+  let ctx = null, label = null, lastCell = 0;
+  function audio() {
+    if (!Settings.get('sound')) return null;
+    try {
+      if (!ctx) {
+        if (navigator.audioSession) navigator.audioSession.type = 'ambient';
+        ctx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (ctx.state === 'suspended') ctx.resume();
+      return ctx;
+    } catch (e) { return null; }
+  }
+  // ноты: [частота, начало (с), длительность (с), громкость, форма]
+  function play(notes) {
+    const a = audio(); if (!a) return;
+    const t0 = a.currentTime + 0.01;
+    for (const [f, at, dur, vol, type = 'sine'] of notes) {
+      const o = a.createOscillator(), g = a.createGain();
+      o.type = type; o.frequency.setValueAtTime(f, t0 + at);
+      g.gain.setValueAtTime(0, t0 + at);
+      g.gain.linearRampToValueAtTime(vol, t0 + at + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + dur);
+      o.connect(g).connect(a.destination);
+      o.start(t0 + at); o.stop(t0 + at + dur + 0.02);
+    }
+  }
+  function buzz(ms = 8) {
+    if (!Settings.get('haptic')) return;
+    try {
+      if (navigator.vibrate) { navigator.vibrate(ms); return; }
+      if (!label) {
+        label = document.createElement('label');
+        label.setAttribute('aria-hidden', 'true');
+        label.style.cssText = 'position:fixed;left:-100px;top:0;width:1px;height:1px;opacity:0;overflow:hidden';
+        const sw = document.createElement('input'); sw.type = 'checkbox'; sw.setAttribute('switch', ''); sw.tabIndex = -1;
+        label.appendChild(sw); document.body.appendChild(label);
+      }
+      label.click();
+    } catch (e) {}
+  }
+  const SOUNDS = {
+    put: [[740, 0, 0.09, 0.07], [1110, 0, 0.05, 0.02]],
+    note: [[1320, 0, 0.05, 0.03, 'triangle']],
+    soft: [[520, 0, 0.07, 0.04, 'triangle']],
+    bad: [[220, 0, 0.12, 0.06, 'triangle'], [196, 0.08, 0.14, 0.05, 'triangle']],
+    cell: [[980, 0, 0.035, 0.025, 'triangle']],
+    win: [[523, 0, 0.25, 0.07], [659, 0.1, 0.25, 0.07], [784, 0.2, 0.3, 0.07], [1047, 0.32, 0.5, 0.08]],
+    ach: [[784, 0, 0.18, 0.06], [1175, 0.09, 0.35, 0.06]],
+  };
+  const fire = (s, ms) => { play(SOUNDS[s]); if (ms) buzz(ms); };
+  return {
+    put: () => fire('put', 8),
+    note: () => fire('note', 5),
+    soft: () => fire('soft', 5),
+    bad: () => fire('bad', 25),
+    win: () => { fire('win'); buzz(30); setTimeout(() => buzz(30), 160); },
+    ach: () => fire('ach', 15),
+    // клетка нонограммы: при протяжке не чаще раза в 45 мс
+    cell() { const t = performance.now(); if (t - lastCell < 45) return; lastCell = t; fire('cell', 4); },
+  };
+})();
+
 // ===== Профили игроков =====
 // Всё хранится локально на устройстве. Каждый ключ игры получает суффикс @<id профиля>.
 const Profiles = (() => {
@@ -181,8 +264,41 @@ const Profiles = (() => {
     return !!res;
   }
 
+  // ----- резервная копия профиля в файл -----
+  // В файле: данные профиля (имя, аватар) и все его ключи хранилища без суффикса @id.
+  function backup() {
+    window.dispatchEvent(new Event('lg-save'));
+    const p = active(), suf = '@' + p.id, keys = {};
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.endsWith(suf)) keys[k.slice(0, -suf.length)] = localStorage.getItem(k); } } catch (e) {}
+    return { app: 'logicgames', kind: 'profile', v: 1, at: new Date().toISOString(), profile: { id: p.id, name: p.name, avatar: p.avatar, color: p.color, g: p.g }, keys };
+  }
+  // Проверяет файл и возвращает, что в нём, не меняя ничего. null — файл не подходит.
+  function readBackup(text) {
+    let d = null; try { d = JSON.parse(text); } catch (e) { return null; }
+    if (!d || d.app !== 'logicgames' || d.kind !== 'profile' || !d.profile || typeof d.keys !== 'object') return null;
+    const pr = d.profile;
+    if (typeof pr.id !== 'string' || !/^[\w-]{2,40}$/.test(pr.id) || typeof pr.name !== 'string') return null;
+    return { d, exists: data.list.find(x => x.id === pr.id) || null };
+  }
+  // Записывает профиль из файла (заменяя профиль с тем же id) и переключается на него.
+  function restore(d) {
+    const pr = d.profile, id = pr.id, suf = '@' + id;
+    window.dispatchEvent(new Event('lg-save'));
+    locked = true;
+    const old = [];
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.endsWith(suf)) old.push(k); } } catch (e) {}
+    old.forEach(k => ls.del(k));
+    for (const [k, v] of Object.entries(d.keys)) if (typeof v === 'string') ls.set(k + suf, v);
+    const meta = { id, name: String(pr.name).slice(0, 16) || 'Игрок', avatar: AVATARS.includes(pr.avatar) ? pr.avatar : AVATARS[0], color: COLORS.includes(pr.color) ? pr.color : COLORS[0], g: pr.g === 'm' ? 'm' : 'f' };
+    const k = data.list.findIndex(x => x.id === id);
+    if (k >= 0) data.list[k] = meta; else data.list.push(meta);
+    data.active = id; data.welcomed = true; persist();
+    location.reload();
+  }
+
   load();
   return {
+    backup, readBackup, restore,
     key: base => base + '@' + data.active,
     active, list: () => data.list, switchTo: id => id !== data.active && reloadAs(id),
     add, edit, welcome, esc,
@@ -264,6 +380,7 @@ const Track = (() => {
   function hint(gid) { G(gid).hints++; check(); save(); }
   function tick(gid) { G(gid).time++; if (++ticks % 15 === 0) { check(); save(); } }
   function win(gid, { lvl, elapsed, hints, mistakes }) {
+    Fx.win();
     const g = G(gid);
     g.wins[lvl] = (g.wins[lvl] || 0) + 1;
     const record = !hints && (!g.best[lvl] || elapsed < g.best[lvl]);
@@ -407,6 +524,7 @@ const Track = (() => {
     const it = queue.shift();
     if (!it) { showing = false; return; }
     showing = true;
+    Fx.ach();
     const [d, tier] = it, names = tierNames(d.tiers.length), t = names[tier - 1];
     if (d.group === 'daily') return celebrate(d, tier, t, names);
     const el = document.createElement('button');
@@ -567,6 +685,17 @@ const Track = (() => {
         <span class="chev">›</span></button>`; })() : ''}
       <h3 class="sc-group">По играм</h3>
       ${gameRows}
+      <h3 class="sc-group">Настройки</h3>
+      <div class="set-list">
+        <label class="set-row"><span><b>Звуки</b><small>Тихие щелчки и мелодия победы. На iPhone молчат в беззвучном режиме</small></span><input type="checkbox" class="toggle" id="setSound" ${Settings.get('sound') ? 'checked' : ''}></label>
+        <label class="set-row"><span><b>Вибрация</b><small>Лёгкий отклик на ходы (iPhone с iOS 18 и новее)</small></span><input type="checkbox" class="toggle" id="setHaptic" ${Settings.get('haptic') ? 'checked' : ''}></label>
+      </div>
+      <h3 class="sc-group">Резервная копия</h3>
+      <div class="pf-backup">
+        <button class="pf-bk" id="pfExport"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span><b>Сохранить в файл</b><small>Профиль, победы, достижения и начатые партии</small></span></button>
+        <button class="pf-bk" id="pfImport"><svg viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 21h14"/></svg><span><b>Загрузить из файла</b><small>Например, на новом телефоне</small></span></button>
+        <input type="file" id="pfFile" accept=".json,application/json,text/plain" hidden>
+      </div>
       <h3 class="sc-group">Игроки на этом устройстве</h3>
       <div class="pf-list">
         ${Profiles.list().map(p => `<button class="pf-row" data-id="${p.id}" aria-pressed="${p.id === me.id}">${Profiles.avatar(p)}<span>${Profiles.esc(p.name)}</span>${p.id === me.id ? '<em>играет сейчас</em>' : '<em>переключиться</em>'}</button>`).join('')}
@@ -578,6 +707,36 @@ const Track = (() => {
     $('pfEdit').onclick = async () => { await Profiles.edit(); renderAvatar(); profile(); };
     $('pfAdd').onclick = async () => { if (!(await Profiles.add())) profile(); };
     el.querySelectorAll('.pf-row[data-id]').forEach(b => b.onclick = () => Profiles.switchTo(b.dataset.id));
+    $('setSound').onchange = e => { Settings.set('sound', e.target.checked); if (e.target.checked) Fx.put(); };
+    $('setHaptic').onchange = e => { Settings.set('haptic', e.target.checked); if (e.target.checked) Fx.put(); };
+    $('pfExport').onclick = exportProfile;
+    $('pfImport').onclick = () => $('pfFile').click();
+    $('pfFile').onchange = e => { const f = e.target.files[0]; if (f) f.text().then(importProfile); };
+  }
+
+  // ----- резервная копия -----
+  async function exportProfile() {
+    const d = Profiles.backup(), name = `Головоломки — ${d.profile.name.replace(/[\\/:*?"<>|]/g, '')} — ${d.at.slice(0, 10)}.json`;
+    const blob = new Blob([JSON.stringify(d)], { type: 'application/json' });
+    try {
+      const file = new File([blob], name, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+  async function importProfile(text) {
+    const r = Profiles.readBackup(text);
+    if (!r) { await sheet({ title: 'Не тот файл', body: '<p>В этом файле нет профиля из «Головоломок». Выбери файл, который приложение сохранило кнопкой «Сохранить в файл».</p>', ok: 'Понятно' }); return profile(); }
+    const pr = r.d.profile, when = new Date(r.d.at).toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' });
+    let wins = 0; try { const s2 = JSON.parse(r.d.keys['logicgames-stats'] || '{}'); for (const g of Object.values(s2.games || {})) wins += Object.values(g.wins || {}).reduce((a, b) => a + b, 0); } catch (e) {}
+    const ok = await sheet({
+      title: r.exists ? `Заменить «${Profiles.esc(r.exists.name)}»?` : `Добавить «${Profiles.esc(pr.name)}»?`,
+      body: `<p>Копия от ${when}: ${n(wins, 'победа', 'победы', 'побед')}.${r.exists ? ' Текущий прогресс этого игрока на телефоне заменится данными из файла.' : ' Игрок появится на этом телефоне со всеми победами и достижениями.'}</p>`,
+      ok: r.exists ? 'Заменить' : 'Добавить', cancel: 'Отмена',
+    });
+    if (ok) Profiles.restore(r.d); else profile();
   }
   function renderAvatar() {
     const b = $('profileBtn'), me = Profiles.active();
@@ -966,6 +1125,18 @@ function switchTo(id, daily) {
 }
 function splashDone() { document.documentElement.classList.add('ready'); }
 
+// начатая и не решённая партия игры: { pct, time, daily } или null
+function unfinished(id) {
+  let g = null;
+  try { g = (JSON.parse(localStorage.getItem(Profiles.key(GAMES[id].key)) || 'null') || {}).game; } catch (e) {}
+  if (!g || !g.p || g.done) return null;
+  let done = 0, all = 0;
+  if (g.vals) g.vals.forEach((v, i) => { if (!g.p.givens[i]) { all++; if (v) done++; } });
+  else if (g.st) { all = g.p.solution.filter(v => v === 1).length; done = g.st.filter(v => v === 1).length; }
+  if (!done) return null;
+  return { pct: Math.min(99, Math.round(done / Math.max(1, all) * 100)), time: g.elapsed || 0, daily: g.daily || null };
+}
+
 function pickGame() {
   $('gameBtn').classList.remove('fresh');
   try { localStorage.setItem(Profiles.key(SHELL_KEY + '-picker'), '1'); } catch (e) {}
@@ -973,12 +1144,14 @@ function pickGame() {
   const items = Object.entries(GAMES).map(([k, g]) => `
     <button class="game-card" data-game="${k}" aria-pressed="${k === current}">
       <span class="game-ico ${k}" aria-hidden="true"></span>
-      <span class="game-txt"><b>${g.title} <i>${g.size}</i></b><small>${g.about}</small></span>
+      <span class="game-txt"><b>${g.title} <i>${g.size}</i></b>${(u => u
+        ? `<small class="go-on"><span class="go-bar"><i style="width:${u.pct}%"></i></span>${u.daily ? 'Задача дня' : 'Продолжить'} · ${u.pct}% · ${fmt(u.time)}</small>`
+        : `<small>${g.about}</small>`)(unfinished(k))}</span>
       <span class="game-solved">${Track.wins(k)}<small>решено</small></span>
     </button>`).join('');
   root.innerHTML = `<div class="sheet-back"><div class="sheet" role="dialog" aria-modal="true">
     <h2>Во что сыграем?</h2><div class="games">${items}</div>
-    <p class="muted">Прогресс в каждой игре сохраняется отдельно.</p></div></div>`;
+    <p class="muted">Каждая партия сохраняется сама после каждого хода. Начатую можно продолжить в любой момент.</p></div></div>`;
   const close = () => { root.innerHTML = ''; };
   root.querySelectorAll('.game-card').forEach(b => b.onclick = () => { close(); if (b.dataset.game !== current) switchTo(b.dataset.game); });
   root.querySelector('.sheet-back').addEventListener('pointerdown', e => { if (e.target.classList.contains('sheet-back')) close(); });

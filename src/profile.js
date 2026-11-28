@@ -121,8 +121,41 @@ const Profiles = (() => {
     return !!res;
   }
 
+  // ----- резервная копия профиля в файл -----
+  // В файле: данные профиля (имя, аватар) и все его ключи хранилища без суффикса @id.
+  function backup() {
+    window.dispatchEvent(new Event('lg-save'));
+    const p = active(), suf = '@' + p.id, keys = {};
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.endsWith(suf)) keys[k.slice(0, -suf.length)] = localStorage.getItem(k); } } catch (e) {}
+    return { app: 'logicgames', kind: 'profile', v: 1, at: new Date().toISOString(), profile: { id: p.id, name: p.name, avatar: p.avatar, color: p.color, g: p.g }, keys };
+  }
+  // Проверяет файл и возвращает, что в нём, не меняя ничего. null — файл не подходит.
+  function readBackup(text) {
+    let d = null; try { d = JSON.parse(text); } catch (e) { return null; }
+    if (!d || d.app !== 'logicgames' || d.kind !== 'profile' || !d.profile || typeof d.keys !== 'object') return null;
+    const pr = d.profile;
+    if (typeof pr.id !== 'string' || !/^[\w-]{2,40}$/.test(pr.id) || typeof pr.name !== 'string') return null;
+    return { d, exists: data.list.find(x => x.id === pr.id) || null };
+  }
+  // Записывает профиль из файла (заменяя профиль с тем же id) и переключается на него.
+  function restore(d) {
+    const pr = d.profile, id = pr.id, suf = '@' + id;
+    window.dispatchEvent(new Event('lg-save'));
+    locked = true;
+    const old = [];
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.endsWith(suf)) old.push(k); } } catch (e) {}
+    old.forEach(k => ls.del(k));
+    for (const [k, v] of Object.entries(d.keys)) if (typeof v === 'string') ls.set(k + suf, v);
+    const meta = { id, name: String(pr.name).slice(0, 16) || 'Игрок', avatar: AVATARS.includes(pr.avatar) ? pr.avatar : AVATARS[0], color: COLORS.includes(pr.color) ? pr.color : COLORS[0], g: pr.g === 'm' ? 'm' : 'f' };
+    const k = data.list.findIndex(x => x.id === id);
+    if (k >= 0) data.list[k] = meta; else data.list.push(meta);
+    data.active = id; data.welcomed = true; persist();
+    location.reload();
+  }
+
   load();
   return {
+    backup, readBackup, restore,
     key: base => base + '@' + data.active,
     active, list: () => data.list, switchTo: id => id !== data.active && reloadAs(id),
     add, edit, welcome, esc,

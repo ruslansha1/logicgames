@@ -28,6 +28,18 @@ function switchTo(id, daily) {
 }
 function splashDone() { document.documentElement.classList.add('ready'); }
 
+// начатая и не решённая партия игры: { pct, time, daily } или null
+function unfinished(id) {
+  let g = null;
+  try { g = (JSON.parse(localStorage.getItem(Profiles.key(GAMES[id].key)) || 'null') || {}).game; } catch (e) {}
+  if (!g || !g.p || g.done) return null;
+  let done = 0, all = 0;
+  if (g.vals) g.vals.forEach((v, i) => { if (!g.p.givens[i]) { all++; if (v) done++; } });
+  else if (g.st) { all = g.p.solution.filter(v => v === 1).length; done = g.st.filter(v => v === 1).length; }
+  if (!done) return null;
+  return { pct: Math.min(99, Math.round(done / Math.max(1, all) * 100)), time: g.elapsed || 0, daily: g.daily || null };
+}
+
 function pickGame() {
   $('gameBtn').classList.remove('fresh');
   try { localStorage.setItem(Profiles.key(SHELL_KEY + '-picker'), '1'); } catch (e) {}
@@ -35,12 +47,14 @@ function pickGame() {
   const items = Object.entries(GAMES).map(([k, g]) => `
     <button class="game-card" data-game="${k}" aria-pressed="${k === current}">
       <span class="game-ico ${k}" aria-hidden="true"></span>
-      <span class="game-txt"><b>${g.title} <i>${g.size}</i></b><small>${g.about}</small></span>
+      <span class="game-txt"><b>${g.title} <i>${g.size}</i></b>${(u => u
+        ? `<small class="go-on"><span class="go-bar"><i style="width:${u.pct}%"></i></span>${u.daily ? 'Задача дня' : 'Продолжить'} · ${u.pct}% · ${fmt(u.time)}</small>`
+        : `<small>${g.about}</small>`)(unfinished(k))}</span>
       <span class="game-solved">${Track.wins(k)}<small>решено</small></span>
     </button>`).join('');
   root.innerHTML = `<div class="sheet-back"><div class="sheet" role="dialog" aria-modal="true">
     <h2>Во что сыграем?</h2><div class="games">${items}</div>
-    <p class="muted">Прогресс в каждой игре сохраняется отдельно.</p></div></div>`;
+    <p class="muted">Каждая партия сохраняется сама после каждого хода. Начатую можно продолжить в любой момент.</p></div></div>`;
   const close = () => { root.innerHTML = ''; };
   root.querySelectorAll('.game-card').forEach(b => b.onclick = () => { close(); if (b.dataset.game !== current) switchTo(b.dataset.game); });
   root.querySelector('.sheet-back').addEventListener('pointerdown', e => { if (e.target.classList.contains('sheet-back')) close(); });
