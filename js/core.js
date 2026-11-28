@@ -82,6 +82,23 @@ function winWave(cells, n) {
   });
   setTimeout(() => cells.forEach(d => d.classList.remove('wave')), 2 * n * 35 + 800);
 }
+// Подсказка «почему»: рамкой отмечены клетки-причины, фоном — область, где идёт рассуждение.
+// Возвращает функцию, которая убирает отметки.
+function whyMark(cells, { cause = [], zone = [] }) {
+  const c = [...new Set(cause)], z = [...new Set(zone)];
+  z.forEach(i => cells[i].classList.add('why-zone'));
+  c.forEach(i => cells[i].classList.add('why'));
+  return () => { z.forEach(i => cells[i].classList.remove('why-zone')); c.forEach(i => cells[i].classList.remove('why')); };
+}
+// Окно подсказки не должно закрывать клетку: если она в нижней половине экрана, окно встаёт сверху
+function hintCls(cell) {
+  const r = cell && cell.getBoundingClientRect();
+  return 'why-sheet' + (r && r.top + r.height / 2 > innerHeight * .5 ? ' dock-top' : '');
+}
+function whyLegend({ cause = [], zone = [] }) {
+  if (!cause.length && !zone.length) return '';
+  return `<p class="why-legend">${cause.length ? '<span><i class="lg-why"></i>причины</span>' : ''}${zone.length ? '<span><i class="lg-zone"></i>где искать</span>' : ''}</p>`;
+}
 // Мягкое появление цифры в клетке
 function pop(d) { d.classList.remove('pop'); void d.offsetWidth; d.classList.add('pop'); }
 

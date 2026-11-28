@@ -611,9 +611,9 @@ svg.lines .cage.on .dash { stroke: var(--accent); stroke-width: .05; opacity: 1;
 .ap-tap { font-size: 11px; opacity: .5; margin-top: 8px; position: relative; }
 @media (prefers-reduced-motion: reduce) { .ap-rays, .ach-party .ap-medal, .ach-party .ap-bits i, .sc-daily::before, .db-main.pulse::after, .daily-bar.lit .db-flame, .dl-fire { animation: none !important; } .ap-card { transition: none; } }
 .upd-bar { position: fixed; left: 50%; top: calc(10px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 12px;
-  background: var(--ink); color: var(--paper); padding: 8px 8px 8px 16px; border-radius: 14px; box-shadow: var(--shadow); font-size: 14px; font-weight: 600; white-space: nowrap; animation: up .3s ease-out; }
+  background: var(--ink); color: var(--paper); padding: 8px 8px 8px 16px; border-radius: 14px; box-shadow: var(--shadow); font-size: 14px; font-weight: 600; white-space: nowrap; animation: upd-in .3s ease-out; }
 .upd-bar button { border: 0; background: var(--accent); color: #fff; font-weight: 700; padding: 8px 12px; border-radius: 10px; }
-@keyframes up { from { opacity: 0; transform: translate(-50%, -12px); } }
+@keyframes upd-in { from { opacity: 0; transform: translate(-50%, -12px); } }
 .set-list, .pf-backup { display: grid; gap: 8px; }
 .set-row { display: flex; align-items: center; gap: 12px; background: var(--surface); border-radius: 14px; padding: 12px 14px; box-shadow: var(--shadow); cursor: pointer; }
 .set-row > span, .pf-bk > span { flex: 1; display: grid; gap: 2px; text-align: left; }
@@ -674,6 +674,19 @@ html.ready #splash { opacity: 0; visibility: hidden; pointer-events: none; }
 }
 .app { min-height: 100%; }
 @media (prefers-reduced-motion: reduce) { .cell.pop, .cell.wave, .nc.wave, .settle, .sp-grid i { animation: none !important; } }
+.cell.why-zone { background: color-mix(in srgb, var(--sel) 55%, var(--surface)); }
+.cell.why { box-shadow: inset 0 0 0 2.5px var(--accent); background: var(--accent-soft); }
+.board.ks .cell.why { --lbl: var(--accent-soft); }
+.board.ks .cell.why-zone { --lbl: color-mix(in srgb, var(--sel) 55%, var(--surface)); }
+.why-legend { display: flex; gap: 16px; margin: -4px 0 0; font-size: 12px; color: var(--muted); font-weight: 600; }
+.why-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.why-legend i { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+.lg-why { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.lg-zone { background: color-mix(in srgb, var(--sel) 55%, var(--surface)); }
+.sheet-back:has(.why-sheet) { background: rgba(20,18,42,.18); }
+.sheet-back:has(.dock-top) { align-items: flex-start; }
+.sheet.dock-top { border-radius: 0 0 22px 22px; padding-top: calc(18px + env(safe-area-inset-top, 0px)); padding-bottom: 18px; animation-name: down; }
+@keyframes down { from { transform: translateY(-30px); opacity: 0; } }
 @media (max-width: 360px) { .badges { gap: 6px; } .badge-medal { width: 50px; height: 50px; } .pf-stats b { font-size: 16px; } .brand h1 { font-size: 22px; } .games-btn { padding: 0 9px 0 8px; } }
 @media (prefers-reduced-motion: reduce) { .cell.hint, .sheet, .badge.new .badge-medal, .ach-toast-medal, .ach-toast-medal i, .ach-detail .ach-big::before, .pf-showcase::before, .avatar-btn.dot::after { animation: none !important; } .pad button, .ach-toast { transition: none; } }
 @media (max-height: 700px) { .ng-modes button { height: 44px; } .pad button { height: 48px; } .pad.sd button { height: 42px; } .pad.ks button { height: 46px; } .app, .screen { gap: 10px; } }

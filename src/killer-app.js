@@ -252,12 +252,14 @@ const KillerApp = (() => {
       if (st.elim) { for (const e of st.elim) cd[e.cell] &= ~e.mask; tricks.push(st); continue; }
       step = st; break;
     }
+    let lastTrick = null;
     let i, v, text;
     if (step) {
       i = step.cell; v = step.value;
       // приём, который последним убрал кандидата там, где теперь видна цифра
       const near = step.type === 'naked' ? (e => e.cell === i) : step.type === 'hidden' ? (e => step.unit.cells.includes(e.cell) && (e.mask & (1 << (v - 1)))) : null;
       const trick = near && [...tricks].reverse().find(t => t.elim.some(near));
+      lastTrick = trick || null;
       const pre = trick ? trickText(trick) + ' ' : '';
       const R = step.r, p = R && (step.type === 'innie' ? R.rest : R.out).reduce((a, j) => a + S.vals[j], 0);
       switch (step.type) {
@@ -273,9 +275,19 @@ const KillerApp = (() => {
       i = empty[Math.random() * empty.length | 0]; v = sol[i];
       text = `Здесь стоит ${v}.`;
     }
+    // что подсветить: клетки, из-за которых другие числа не подходят, и область рассуждения
+    const why = { cause: [], zone: [] }, blk = (j, k) => geo.peers[j].find(q => S.vals[q] === k);
+    if (step) {
+      if (step.type === 'naked') { for (let k = 1; k <= N; k++) if (k !== v) { const b = blk(i, k); if (b !== undefined) why.cause.push(b); } }
+      else if (step.unit && step.type === 'hidden') { why.zone = step.unit.cells.slice(); for (const j of step.unit.cells) if (j !== i && !S.vals[j]) { const b = blk(j, v); if (b !== undefined) why.cause.push(b); } }
+      if (step.cage) why.zone = step.cage.cells.slice();
+      if ((step.type === 'innie' || step.type === 'outie') && step.unit) why.zone = step.unit.cells.slice();
+      const tr = lastTrick; if (tr && tr.cells) why.cause.push(...tr.cells); else if (tr && tr.cage) why.cause.push(...tr.cage.cells);
+    }
     S.sel = i; render(); flash(i);
-    sheet({ title: 'Подсказка', body: `<p>${text}</p>`, ok: `Поставить ${v}`, cancel: Profiles.G('Дальше сама', 'Дальше сам') })
-      .then(ok => { if (ok && !S.done) { snapshot(); S.vals[i] = v; afterMove(); } });
+    const clear = whyMark(cells, why);
+    sheet({ cls: hintCls(cells[i]), title: 'Подсказка', body: `<p>${text}</p>${whyLegend(why)}`, ok: `Поставить ${v}`, cancel: Profiles.G('Дальше сама', 'Дальше сам') })
+      .then(ok => { clear(); if (ok && !S.done) { snapshot(); S.vals[i] = v; afterMove(); } });
   }
 
   function flash(i) {
