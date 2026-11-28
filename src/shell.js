@@ -26,7 +26,8 @@ function switchTo(id, daily) {
     splashDone();
   });
 }
-function splashDone() { document.documentElement.classList.add('ready'); }
+// заставка держится хотя бы полсекунды, чтобы не мигать
+function splashDone() { setTimeout(() => document.documentElement.classList.add('ready'), Math.max(0, 650 - performance.now())); }
 
 // начатая и не решённая партия игры: { pct, time, daily } или null
 function unfinished(id) {
@@ -61,6 +62,7 @@ function pickGame() {
 }
 
 async function initShell() {
+  applyTheme();
   $('gameBtn').onclick = pickGame;
   $('rulesBtn').onclick = () => { const a = GAMES[current].app; if (a) a.rules(); };
   document.addEventListener('keydown', e => {

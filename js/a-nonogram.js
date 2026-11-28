@@ -354,7 +354,7 @@ const NonogramApp = (() => {
     S.done = true; cur = -1;
     $('ngBoard').classList.add('won');
     const { record } = Track.win(GID, { lvl: S.p.difficulty, elapsed: S.elapsed, hints: S.hints, mistakes: S.mistakes });
-    save(); render(); hearts();
+    save(); render(); winWave(cells, N); hearts();
     setTimeout(() => sheet({
       cls: 'win',
       title: praise(),

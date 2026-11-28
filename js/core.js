@@ -32,36 +32,79 @@ function sheet({ title, body, ok, cancel, cls = '' }) {
   });
 }
 
+// Праздник при победе: конфетти и сердечки
 function hearts() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const cv = document.createElement('canvas'); cv.className = 'hearts'; document.body.appendChild(cv);
   const dpr = devicePixelRatio || 1, W = innerWidth, H = innerHeight;
   cv.width = W * dpr; cv.height = H * dpr;
   const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr);
-  const color = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#d6457a';
-  const ps = Array.from({ length: 36 }, () => ({ x: Math.random() * W, y: H + Math.random() * H * .4, s: 8 + Math.random() * 14, v: 2 + Math.random() * 3, w: Math.random() * 6, a: 1 }));
+  const css = getComputedStyle(document.documentElement), c = v => css.getPropertyValue(v).trim();
+  const colors = [c('--accent') || '#d6457a', c('--user') || '#5b45d1', c('--sel') || '#cdbfff', '#f5c542', '#7fd8c6'];
+  const R = Math.random;
+  // конфетти летит из двух нижних углов вверх и падает, сердечки поднимаются снизу
+  const conf = Array.from({ length: 110 }, (_, k) => {
+    const left = k % 2 === 0;
+    return { x: left ? -10 : W + 10, y: H * .8, vx: (left ? 1 : -1) * (2.5 + R() * 7), vy: -(11 + R() * 9), w: 6 + R() * 6, h: 3 + R() * 4, r: R() * 6, vr: (R() - .5) * .35, col: colors[k % colors.length], a: 1 };
+  });
+  const hs = Array.from({ length: 22 }, () => ({ x: Math.random() * W, y: H + Math.random() * H * .4, s: 8 + Math.random() * 14, v: 2 + Math.random() * 3, w: Math.random() * 6, a: 1 }));
+  const heart = (x, y, s) => {
+    ctx.beginPath(); ctx.moveTo(x, y + s * .3);
+    ctx.bezierCurveTo(x, y, x - s / 2, y, x - s / 2, y + s * .3);
+    ctx.bezierCurveTo(x - s / 2, y + s * .6, x, y + s * .75, x, y + s);
+    ctx.bezierCurveTo(x, y + s * .75, x + s / 2, y + s * .6, x + s / 2, y + s * .3);
+    ctx.bezierCurveTo(x + s / 2, y, x, y, x, y + s * .3); ctx.fill();
+  };
   let t = 0;
   (function frame() {
     ctx.clearRect(0, 0, W, H); t++;
-    for (const p of ps) {
-      p.y -= p.v; p.x += Math.sin((t + p.w * 20) / 18) * .8; if (p.y < H * .25) p.a -= .02;
-      ctx.globalAlpha = Math.max(0, p.a); ctx.fillStyle = color;
-      ctx.beginPath(); const s = p.s;
-      ctx.moveTo(p.x, p.y + s * .3);
-      ctx.bezierCurveTo(p.x, p.y, p.x - s / 2, p.y, p.x - s / 2, p.y + s * .3);
-      ctx.bezierCurveTo(p.x - s / 2, p.y + s * .6, p.x, p.y + s * .75, p.x, p.y + s);
-      ctx.bezierCurveTo(p.x, p.y + s * .75, p.x + s / 2, p.y + s * .6, p.x + s / 2, p.y + s * .3);
-      ctx.bezierCurveTo(p.x + s / 2, p.y, p.x, p.y, p.x, p.y + s * .3);
-      ctx.fill();
+    for (const p of conf) {
+      p.vy += .32; p.vx *= .985; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      if (t > 120) p.a -= .015;
+      ctx.globalAlpha = Math.max(0, p.a); ctx.fillStyle = p.col;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.scale(1, Math.cos(t * .15 + p.w)); ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); ctx.restore();
     }
-    if (t < 220) requestAnimationFrame(frame); else cv.remove();
+    ctx.fillStyle = colors[0];
+    for (const p of hs) {
+      p.y -= p.v; p.x += Math.sin((t + p.w * 20) / 18) * .8; if (p.y < H * .25) p.a -= .02;
+      ctx.globalAlpha = Math.max(0, p.a); heart(p.x, p.y, p.s);
+    }
+    if (t < 230) requestAnimationFrame(frame); else cv.remove();
   })();
+}
+
+// Волна по полю при победе: клетки по очереди подпрыгивают от левого верхнего угла
+function winWave(cells, n) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  cells.forEach((d, i) => {
+    d.style.setProperty('--wd', ((i / n | 0) + i % n) * 35 + 'ms');
+    d.classList.remove('wave'); void d.offsetWidth; d.classList.add('wave');
+  });
+  setTimeout(() => cells.forEach(d => d.classList.remove('wave')), 2 * n * 35 + 800);
+}
+// Мягкое появление цифры в клетке
+function pop(d) { d.classList.remove('pop'); void d.offsetWidth; d.classList.add('pop'); }
+
+// ===== Тема и палитра =====
+const PALETTES = [
+  { id: 'lavender', name: 'Лаванда', sw: ['#5b45d1', '#d6457a', '#cdbfff'] },
+  { id: 'mint', name: 'Мята', sw: ['#0f6f8f', '#0f9b8e', '#b5e6dc'] },
+  { id: 'peach', name: 'Персик', sw: ['#c2532f', '#e8744f', '#ffd2bf'] },
+  { id: 'sea', name: 'Море', sw: ['#2563c9', '#2f7fd8', '#bcd5f7'] },
+  { id: 'rose', name: 'Валентинка', sw: ['#b8245a', '#e0306b', '#ffc2d6'], gift: 'от Руслана' },
+];
+function applyTheme() {
+  const r = document.documentElement, t = Settings.get('theme'), p = Settings.get('palette');
+  if (t === 'light' || t === 'dark') r.setAttribute('data-theme', t); else r.removeAttribute('data-theme');
+  if (p && p !== 'lavender') r.setAttribute('data-palette', p); else r.removeAttribute('data-palette');
+  const paper = getComputedStyle(r).getPropertyValue('--paper').trim();
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m => { m.setAttribute('content', paper); m.removeAttribute('media'); });
 }
 
 // ===== Настройки игрока =====
 // Хранятся у каждого профиля свои. Settings.get('sound') и т. д.
 const Settings = (() => {
-  const DEF = { sound: true, haptic: true };
+  const DEF = { sound: true, haptic: true, theme: 'auto', palette: 'lavender' };
   const key = () => Profiles.key('logicgames-settings');
   let cache = null;
   function all() {
@@ -685,7 +728,10 @@ const Track = (() => {
         <span class="chev">›</span></button>`; })() : ''}
       <h3 class="sc-group">По играм</h3>
       ${gameRows}
-      <h3 class="sc-group">Настройки</h3>
+      <h3 class="sc-group">Оформление</h3>
+      <div class="seg theme-seg" id="setTheme">${[['auto', 'Как в системе'], ['light', 'Светлая'], ['dark', 'Тёмная']].map(([k, t]) => `<button data-t="${k}" aria-pressed="${Settings.get('theme') === k}">${t}</button>`).join('')}</div>
+      <div class="palettes" id="setPal">${PALETTES.map(q => `<button class="pal" data-p="${q.id}" aria-pressed="${Settings.get('palette') === q.id}"><span class="sw">${q.sw.map(c => `<i style="background:${c}"></i>`).join('')}</span>${q.name}${q.gift ? `<small>${q.gift}</small>` : ''}</button>`).join('')}</div>
+      <h3 class="sc-group">Звук и отклик</h3>
       <div class="set-list">
         <label class="set-row"><span><b>Звуки</b><small>Тихие щелчки и мелодия победы. На iPhone молчат в беззвучном режиме</small></span><input type="checkbox" class="toggle" id="setSound" ${Settings.get('sound') ? 'checked' : ''}></label>
         <label class="set-row"><span><b>Вибрация</b><small>Лёгкий отклик на ходы (iPhone с iOS 18 и новее)</small></span><input type="checkbox" class="toggle" id="setHaptic" ${Settings.get('haptic') ? 'checked' : ''}></label>
@@ -707,6 +753,8 @@ const Track = (() => {
     $('pfEdit').onclick = async () => { await Profiles.edit(); renderAvatar(); profile(); };
     $('pfAdd').onclick = async () => { if (!(await Profiles.add())) profile(); };
     el.querySelectorAll('.pf-row[data-id]').forEach(b => b.onclick = () => Profiles.switchTo(b.dataset.id));
+    el.querySelectorAll('#setTheme button').forEach(b => b.onclick = () => { Settings.set('theme', b.dataset.t); applyTheme(); el.querySelectorAll('#setTheme button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
+    el.querySelectorAll('#setPal button').forEach(b => b.onclick = () => { Settings.set('palette', b.dataset.p); applyTheme(); el.querySelectorAll('#setPal button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
     $('setSound').onchange = e => { Settings.set('sound', e.target.checked); if (e.target.checked) Fx.put(); };
     $('setHaptic').onchange = e => { Settings.set('haptic', e.target.checked); if (e.target.checked) Fx.put(); };
     $('pfExport').onclick = exportProfile;
@@ -1123,7 +1171,8 @@ function switchTo(id, daily) {
     splashDone();
   });
 }
-function splashDone() { document.documentElement.classList.add('ready'); }
+// заставка держится хотя бы полсекунды, чтобы не мигать
+function splashDone() { setTimeout(() => document.documentElement.classList.add('ready'), Math.max(0, 650 - performance.now())); }
 
 // начатая и не решённая партия игры: { pct, time, daily } или null
 function unfinished(id) {
@@ -1158,6 +1207,7 @@ function pickGame() {
 }
 
 async function initShell() {
+  applyTheme();
   $('gameBtn').onclick = pickGame;
   $('rulesBtn').onclick = () => { const a = GAMES[current].app; if (a) a.rules(); };
   document.addEventListener('keydown', e => {
