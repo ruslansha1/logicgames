@@ -26,7 +26,7 @@ for g, f in ENGINES.items(): files[f'js/e-{g}.js'] = strip_exports(read(f))
 for g, f in APPS.items(): files[f'js/a-{g}.js'] = read(f)
 
 top = read('top.html')
-i = top.index('<div class="app">')
+i = top.index('<div id="splash"')
 head = top[:i].replace('<meta name="claude:viewport-fit-sides" content="cover">\n', '')
 head = head.replace('<meta name="apple-mobile-web-app-capable" content="yes">', '''<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -42,7 +42,7 @@ head = head.replace('html, body { height: 100%; }', '''html, body { height: 100%
 [hidden] { display: none !important; }''').replace('body {\n  background', 'body {\n  margin: 0;\n  background', 1)
 
 # версия: хэш всех файлов приложения (кроме index.html, куда она вписывается)
-STATIC = ['manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png']
+STATIC = ['manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'] + sorted(f'fonts/{f.name}' for f in (root / 'fonts').glob('*.woff2'))
 h = hashlib.sha1()
 for name in sorted(files): h.update(name.encode()); h.update(files[name].encode())
 h.update(head.encode()); h.update(top[i:].encode())

@@ -89,6 +89,8 @@ const SuguruApp = (() => {
     const bad = conflicts(), sel = S.sel, selVal = sel >= 0 ? S.vals[sel] : 0;
     for (let i = 0; i < 81; i++) {
       const d = cells[i], v = S.vals[i];
+      if (v && d._v !== undefined && d._v !== v && !S.p.givens[i]) pop(d);
+      d._v = v;
       d.classList.toggle('given', !!S.p.givens[i]);
       d.classList.toggle('sel', i === sel);
       d.classList.toggle('same', sel >= 0 && i !== sel && !!selVal && v === selVal);
@@ -232,7 +234,7 @@ const SuguruApp = (() => {
     S.done = true;
     const dl = S.daily ? Daily.solved('suguru', S.daily, { elapsed: S.elapsed, hints: S.hints, mistakes: S.mistakes || 0 }) : null;
     const { record } = Track.win('suguru', { lvl: S.p.difficulty, elapsed: S.elapsed, hints: S.hints, mistakes: S.mistakes || 0 });
-    save(); render(); hearts();
+    save(); render(); winWave(cells, 9); hearts();
     sheet({
       cls: 'win',
       title: dl ? dl.title : praise(),

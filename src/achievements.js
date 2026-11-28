@@ -374,7 +374,10 @@ const Track = (() => {
         <span class="chev">›</span></button>`; })() : ''}
       <h3 class="sc-group">По играм</h3>
       ${gameRows}
-      <h3 class="sc-group">Настройки</h3>
+      <h3 class="sc-group">Оформление</h3>
+      <div class="seg theme-seg" id="setTheme">${[['auto', 'Как в системе'], ['light', 'Светлая'], ['dark', 'Тёмная']].map(([k, t]) => `<button data-t="${k}" aria-pressed="${Settings.get('theme') === k}">${t}</button>`).join('')}</div>
+      <div class="palettes" id="setPal">${PALETTES.map(q => `<button class="pal" data-p="${q.id}" aria-pressed="${Settings.get('palette') === q.id}"><span class="sw">${q.sw.map(c => `<i style="background:${c}"></i>`).join('')}</span>${q.name}${q.gift ? `<small>${q.gift}</small>` : ''}</button>`).join('')}</div>
+      <h3 class="sc-group">Звук и отклик</h3>
       <div class="set-list">
         <label class="set-row"><span><b>Звуки</b><small>Тихие щелчки и мелодия победы. На iPhone молчат в беззвучном режиме</small></span><input type="checkbox" class="toggle" id="setSound" ${Settings.get('sound') ? 'checked' : ''}></label>
         <label class="set-row"><span><b>Вибрация</b><small>Лёгкий отклик на ходы (iPhone с iOS 18 и новее)</small></span><input type="checkbox" class="toggle" id="setHaptic" ${Settings.get('haptic') ? 'checked' : ''}></label>
@@ -396,6 +399,8 @@ const Track = (() => {
     $('pfEdit').onclick = async () => { await Profiles.edit(); renderAvatar(); profile(); };
     $('pfAdd').onclick = async () => { if (!(await Profiles.add())) profile(); };
     el.querySelectorAll('.pf-row[data-id]').forEach(b => b.onclick = () => Profiles.switchTo(b.dataset.id));
+    el.querySelectorAll('#setTheme button').forEach(b => b.onclick = () => { Settings.set('theme', b.dataset.t); applyTheme(); el.querySelectorAll('#setTheme button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
+    el.querySelectorAll('#setPal button').forEach(b => b.onclick = () => { Settings.set('palette', b.dataset.p); applyTheme(); el.querySelectorAll('#setPal button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
     $('setSound').onchange = e => { Settings.set('sound', e.target.checked); if (e.target.checked) Fx.put(); };
     $('setHaptic').onchange = e => { Settings.set('haptic', e.target.checked); if (e.target.checked) Fx.put(); };
     $('pfExport').onclick = exportProfile;
