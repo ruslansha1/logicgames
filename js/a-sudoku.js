@@ -204,9 +204,17 @@ const SudokuApp = (() => {
       i = empty[Math.random() * empty.length | 0]; v = sol[i];
       text = `Здесь стоит ${SYM[v]}.`;
     }
+    // что подсветить: клетки, из-за которых другие числа не подходят, и область рассуждения
+    const why = { cause: [], zone: [] }, blk = (j, k) => E.PEERS[j].find(q => S.vals[q] === k);
+    if (step) {
+      if (step.type === 'naked') { for (let k = 1; k <= N; k++) if (k !== v) { const b = blk(i, k); if (b !== undefined) why.cause.push(b); } }
+      else if (step.unit && step.type === 'hidden') { why.zone = step.unit.cells.slice(); for (const j of step.unit.cells) if (j !== i && !S.vals[j]) { const b = blk(j, v); if (b !== undefined) why.cause.push(b); } }
+      const tr = trick; if (tr && tr.cells) why.cause.push(...tr.cells);
+    }
     S.sel = i; render(); flash(i);
-    sheet({ title: 'Подсказка', body: `<p>${text}</p>`, ok: `Поставить ${SYM[v]}`, cancel: Profiles.G('Дальше сама', 'Дальше сам') })
-      .then(ok => { if (ok && !S.done) { snapshot(); S.vals[i] = v; afterMove(); } });
+    const clear = whyMark(cells, why);
+    sheet({ cls: hintCls(cells[i]), title: 'Подсказка', body: `<p>${text}</p>${whyLegend(why)}`, ok: `Поставить ${SYM[v]}`, cancel: Profiles.G('Дальше сама', 'Дальше сам') })
+      .then(ok => { clear(); if (ok && !S.done) { snapshot(); S.vals[i] = v; afterMove(); } });
   }
 
   function flash(i) {

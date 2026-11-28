@@ -177,36 +177,59 @@ const SuguruApp = (() => {
         .then(ok => { if (ok) { snapshot(); S.vals[wrong] = 0; afterMove(); } });
       return;
     }
-    const grid = S.vals.slice(), cd = Suguru.candidatesFor(geo, grid);
-    let step = null, usedElim = false;
+    const grid = S.vals.slice(), cd = Suguru.candidatesFor(geo, grid), elims = [];
+    let step = null;
     for (let guard = 0; guard < 400; guard++) {
       const st = Suguru.nextStep(geo, grid, cd, 2);
       if (!st) break;
-      if (st.type === 'elim') { cd[st.cell] &= ~(1 << (st.value - 1)); usedElim = true; continue; }
+      if (st.type === 'elim') { cd[st.cell] &= ~(1 << (st.value - 1)); elims.push(st); continue; }
       step = st; break;
     }
+    // почему число k не встаёт в клетку j: соседняя/своя клетка с k или приём «общий сосед»
+    const blocker = (j, k) => geo.peers[j].find(q => S.vals[q] === k);
+    const trickFor = (j, k) => elims.find(e => e.cell === j && e.value === k);
+    const why = { cause: [], zone: [] };
+    const trickText = (e, where) => `В соседней области число ${e.value} может встать только в клетки с рамкой, и все они касаются ${where}. Поэтому там ${e.value} быть не может.`;
     let i, v, text;
     if (step) {
       i = step.cell; v = step.value;
       const n = geo.size[i];
-      if (step.type === 'naked' && !usedElim) {
+      if (step.type === 'naked') {
         const others = []; for (let k = 1; k <= n; k++) if (k !== v) others.push(k);
-        text = n === 1
-          ? 'Эта клетка сама по себе область, значит тут 1.'
-          : `Область из ${n} клеток, значит здесь может быть только 1–${n}. ${others.length > 1 ? 'Числа ' + others.join(', ') + ' уже' : 'Число ' + others[0] + ' уже'} стоят в этой области или касаются клетки. Остаётся ${v}.`;
-      } else if (step.type === 'hidden' && !usedElim) {
-        text = `Посмотри на выделенную область: число ${v} в ней больше никуда не встаёт. В остальных свободных клетках оно касалось бы такой же ${v}.`;
+        const plain = others.filter(k => blocker(i, k) !== undefined), hard = others.filter(k => blocker(i, k) === undefined);
+        plain.forEach(k => why.cause.push(blocker(i, k)));
+        if (n === 1) text = 'Эта клетка сама по себе область, значит тут 1.';
+        else {
+          text = `Область из ${n} клеток, значит здесь может быть только 1–${n}.`;
+          if (plain.length) text += ` ${plain.length > 1 ? 'Числа ' + plain.join(', ') + ' уже стоят' : 'Число ' + plain[0] + ' уже стоит'} в этой области или касаются клетки (они в рамке).`;
+          const t = hard.map(k => trickFor(i, k)).filter(Boolean);
+          if (t.length === 1) { why.cause.push(...t[0].cells); text += ' ' + trickText(t[0], 'этой клетки'); }
+          else if (t.length) { t.forEach(e => why.cause.push(...e.cells)); text += ` Числа ${t.map(e => e.value).join(' и ')} сюда тоже не встают: в соседних областях все места для каждого из них касаются этой клетки (клетки в рамке).`; }
+          text += ` Остаётся ${v}.`;
+        }
       } else {
-        text = `Здесь ${v}. Чтобы это увидеть, посмотри на соседние области: если все места для какого-то числа в области касаются одной клетки, в этой клетке такого числа быть не может.`;
+        const R = geo.regions[geo.reg[i]], rest = R.filter(j => j !== i && !S.vals[j]);
+        why.zone = R.slice();
+        let tricky = null;
+        for (const j of rest) {
+          const b = blocker(j, v);
+          if (b !== undefined) why.cause.push(b);
+          else { const e = trickFor(j, v); if (e) { why.cause.push(...e.cells); tricky = tricky || e; } }
+        }
+        text = rest.length
+          ? `Посмотри на выделенную область: число ${v} в ней больше никуда не встаёт. В остальных свободных клетках оно касалось бы такой же ${v} (они в рамке).`
+          : `В выделенной области осталась одна свободная клетка, и ${v} в области ещё нет.`;
+        if (tricky) text += ' ' + trickText(tricky, 'одной из них');
       }
     } else {
       const empty = []; for (let k = 0; k < 81; k++) if (!S.vals[k]) empty.push(k);
       i = empty[Math.random() * empty.length | 0]; v = sol[i];
-      text = `Здесь стоит ${v}.`;
+      text = `Здесь стоит ${v}. Логикой из того, что сейчас на поле, это пока не вывести: попробуй расставить заметки.`;
     }
     S.sel = i; render(); flash(i);
-    sheet({ title: 'Подсказка', body: `<p>${text}</p>`, ok: `Поставить ${v}`, cancel: Profiles.G('Дальше сама', 'Дальше сам') })
-      .then(ok => { if (ok && !S.done) { snapshot(); S.vals[i] = v; afterMove(); } });
+    const clear = whyMark(cells, why);
+    sheet({ cls: hintCls(cells[i]), title: 'Подсказка', body: `<p>${text}</p>${whyLegend(why)}`, ok: `Поставить ${v}`, cancel: Profiles.G('Дальше сама', 'Дальше сам') })
+      .then(ok => { clear(); if (ok && !S.done) { snapshot(); S.vals[i] = v; afterMove(); } });
   }
 
   function flash(i) {
