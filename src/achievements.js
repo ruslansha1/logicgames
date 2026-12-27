@@ -20,6 +20,12 @@ const Track = (() => {
     let d = null;
     try { d = JSON.parse(localStorage.getItem(KEY()) || 'null'); } catch (e) {}
     st = Object.assign(blank(), d || {});
+    // киллер-судоку убрано из приложения: его отдельные достижения и сохранённую партию
+    // удаляем. Его победы и время остаются в общих счётчиках, чтобы общие достижения не откатились.
+    let gone = false;
+    for (const box of [st.ach, st.seen]) for (const k of Object.keys(box)) if (k.startsWith('killer-')) { delete box[k]; gone = true; }
+    try { localStorage.removeItem(Profiles.key('killer-dalya-v1')); } catch (e) {}
+    if (gone) save();
   }
   function save() { if (Profiles.locked) return; try { localStorage.setItem(KEY(), JSON.stringify(st)); } catch (e) {} }
   const G = gid => st.games[gid] || (st.games[gid] = gblank());
@@ -36,7 +42,7 @@ const Track = (() => {
     time: () => sumG(g => g.time),
     clean: () => sumG(g => g.clean),
     solo: () => sumG(g => g.solo),
-    played: () => Object.values(st.games).filter(g => winsOf(g) > 0).length,
+    played: () => Object.keys(META).filter(id => st.games[id] && winsOf(st.games[id]) > 0).length,
   };
   const accuracy = (c, w) => (c + w ? Math.round(c / (c + w) * 100) : null);
 
@@ -129,6 +135,8 @@ const Track = (() => {
 
   function check(silent = false) {
     for (const d of defs()) {
+      // уровней стало меньше (например, «Универсал» после ухода киллер-судоку): лишние снимаем
+      if (st.ach[d.id] && st.ach[d.id].tier > d.tiers.length) { st.ach[d.id].tier = d.tiers.length; st.ach[d.id].at = st.ach[d.id].at.slice(0, d.tiers.length); }
       const r = reachedOf(d, d.val()), prev = (st.ach[d.id] || {}).tier || 0;
       if (r <= prev) continue;
       const at = ((st.ach[d.id] || {}).at || []).slice();
@@ -159,7 +167,6 @@ const Track = (() => {
     heart: '<path d="M12 20.5s-8-4.8-8-10.8a4.4 4.4 0 0 1 8-2.6 4.4 4.4 0 0 1 8 2.6c0 6-8 10.8-8 10.8Z"/>',
     crown: '<path d="m3 7.5 4.5 4.5L12 5l4.5 7L21 7.5 19 19H5Z"/><path d="M5 19h14"/>',
     bolt: '<path d="M13.5 2 4.5 13.5h6.5L10 22l9.5-12H13Z"/>',
-    calc: '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M8.5 6.5h7M9 11v4M7 13h4M13.5 12h3M13.5 15h3M8 18.5h0M12 18.5h0M16 18.5h0"/>',
     snow: '<path d="M12 2.5v19M3.8 7.2l16.4 9.6M3.8 16.8l16.4-9.6M9.5 4l2.5 2.5L14.5 4M9.5 20l2.5-2.5 2.5 2.5M3.4 10.3l3.4.9-.9 3.4M20.6 13.7l-3.4-.9.9-3.4M5.9 9.4l.9-3.4 3.4.9M18.1 14.6l-.9 3.4-3.4-.9"/>',
     calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="m9 15 2 2 4-4"/>',
     triple: '<rect x="2.5" y="8.5" width="5.5" height="7" rx="1.4"/><rect x="9.25" y="5.5" width="5.5" height="13" rx="1.4"/><rect x="16" y="8.5" width="5.5" height="7" rx="1.4"/><path d="m10.5 12 1.2 1.3 2-2.3"/>',

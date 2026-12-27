@@ -5,21 +5,11 @@
 const GAMES = {
   suguru: { title: 'Сугуру', size: '9×9', about: 'Области с числами, одинаковые не касаются', key: 'suguru-dalya-v1', app: null },
   sudoku: { title: 'Судоку', size: '12×12', about: 'Числа 1–12 в строках, столбцах и блоках', key: 'sudoku12-dalya-v1', app: null },
-  killer: { title: 'Киллер-судоку', brand: 'Киллер', size: '9×9', about: 'Судоку, где вместо цифр подсказками служат суммы', key: 'killer-dalya-v1', app: null },
   nonogram: { title: 'Нонограммы', brand: 'Ноно', size: '15–25', about: 'Японский кроссворд: закрась клетки по числам, и проступит картинка', key: 'nonogram-dalya-v1', app: null },
 };
 
 Track.register('suguru', { title: 'Сугуру', speed: [600, 360, 240] });
 Track.register('sudoku', { title: 'Судоку 12×12', speed: [2100, 1380, 900] });
-Track.register('killer', {
-  title: 'Киллер-судоку', speed: [1800, 1200, 780],
-  extra: (g, n) => [
-    { id: 'killer-cages', icon: 'calc', title: 'Калькулятор', tiers: [50, 250, 1000], val: () => (g().extra || {}).cages || 0,
-      desc: t => `Верно заполни ${n(t, 'клетку-сумму', 'клетки-суммы', 'клеток-сумм')}` },
-    { id: 'killer-cold', icon: 'snow', title: 'Хладнокровие', tiers: [1, 5, 20], val: () => (g().perfect || {}).hard || 0,
-      desc: t => `Реши сложное киллер-судоку без подсказок и ошибок${t > 1 ? ` ${n(t, 'раз', 'раза', 'раз')}` : ''}` },
-  ],
-});
 Track.register('nonogram', {
   title: 'Нонограммы', speed: [1500, 900, 540],
   extra: (g, n) => [

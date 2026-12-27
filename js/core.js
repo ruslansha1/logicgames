@@ -391,6 +391,12 @@ const Track = (() => {
     let d = null;
     try { d = JSON.parse(localStorage.getItem(KEY()) || 'null'); } catch (e) {}
     st = Object.assign(blank(), d || {});
+    // киллер-судоку убрано из приложения: его отдельные достижения и сохранённую партию
+    // удаляем. Его победы и время остаются в общих счётчиках, чтобы общие достижения не откатились.
+    let gone = false;
+    for (const box of [st.ach, st.seen]) for (const k of Object.keys(box)) if (k.startsWith('killer-')) { delete box[k]; gone = true; }
+    try { localStorage.removeItem(Profiles.key('killer-dalya-v1')); } catch (e) {}
+    if (gone) save();
   }
   function save() { if (Profiles.locked) return; try { localStorage.setItem(KEY(), JSON.stringify(st)); } catch (e) {} }
   const G = gid => st.games[gid] || (st.games[gid] = gblank());
@@ -407,7 +413,7 @@ const Track = (() => {
     time: () => sumG(g => g.time),
     clean: () => sumG(g => g.clean),
     solo: () => sumG(g => g.solo),
-    played: () => Object.values(st.games).filter(g => winsOf(g) > 0).length,
+    played: () => Object.keys(META).filter(id => st.games[id] && winsOf(st.games[id]) > 0).length,
   };
   const accuracy = (c, w) => (c + w ? Math.round(c / (c + w) * 100) : null);
 
@@ -500,6 +506,8 @@ const Track = (() => {
 
   function check(silent = false) {
     for (const d of defs()) {
+      // уровней стало меньше (например, «Универсал» после ухода киллер-судоку): лишние снимаем
+      if (st.ach[d.id] && st.ach[d.id].tier > d.tiers.length) { st.ach[d.id].tier = d.tiers.length; st.ach[d.id].at = st.ach[d.id].at.slice(0, d.tiers.length); }
       const r = reachedOf(d, d.val()), prev = (st.ach[d.id] || {}).tier || 0;
       if (r <= prev) continue;
       const at = ((st.ach[d.id] || {}).at || []).slice();
@@ -530,7 +538,6 @@ const Track = (() => {
     heart: '<path d="M12 20.5s-8-4.8-8-10.8a4.4 4.4 0 0 1 8-2.6 4.4 4.4 0 0 1 8 2.6c0 6-8 10.8-8 10.8Z"/>',
     crown: '<path d="m3 7.5 4.5 4.5L12 5l4.5 7L21 7.5 19 19H5Z"/><path d="M5 19h14"/>',
     bolt: '<path d="M13.5 2 4.5 13.5h6.5L10 22l9.5-12H13Z"/>',
-    calc: '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M8.5 6.5h7M9 11v4M7 13h4M13.5 12h3M13.5 15h3M8 18.5h0M12 18.5h0M16 18.5h0"/>',
     snow: '<path d="M12 2.5v19M3.8 7.2l16.4 9.6M3.8 16.8l16.4-9.6M9.5 4l2.5 2.5L14.5 4M9.5 20l2.5-2.5 2.5 2.5M3.4 10.3l3.4.9-.9 3.4M20.6 13.7l-3.4-.9.9-3.4M5.9 9.4l.9-3.4 3.4.9M18.1 14.6l-.9 3.4-3.4-.9"/>',
     calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="m9 15 2 2 4-4"/>',
     triple: '<rect x="2.5" y="8.5" width="5.5" height="7" rx="1.4"/><rect x="9.25" y="5.5" width="5.5" height="13" rx="1.4"/><rect x="16" y="8.5" width="5.5" height="7" rx="1.4"/><path d="m10.5 12 1.2 1.3 2-2.3"/>',
@@ -843,12 +850,11 @@ const DailyGen = (() => {
     };
   }
   const count = a => a.reduce((s, v) => s + (v ? 1 : 0), 0);
-  const ENG = { suguru: () => Suguru, sudoku: () => Sudoku12, killer: () => Killer, nonogram: () => Nonogram };
+  const ENG = { suguru: () => Suguru, sudoku: () => Sudoku12, nonogram: () => Nonogram };
   // из нескольких «сложных» берём самую трудную: где чаще нужны приёмы сложнее одиночек
   const GEN = {
     suguru: { tries: 4, make: () => Suguru.generate('hard'), score: p => Suguru.logicSolve(Suguru.buildGeo(p.reg), p.givens, 2).tricks * 10 - count(p.givens) },
     sudoku: { tries: 3, make: () => Sudoku12.generate('hard'), score: p => Sudoku12.logicSolve(p.givens, 2).tricks * 10 - count(p.givens) },
-    killer: { tries: 2, make: () => Killer.generate('hard'), score: p => Killer.logicSolve(p.givens, Killer.buildGeo(p.cages), 3).tricks * 10 - p.cages.length },
   };
   function build(gid, date) {
     const g = GEN[gid], orig = Math.random;
@@ -892,7 +898,7 @@ const Gen = (() => {
 // игроков и на всех телефонах в один день одинаковые задачи. День меняется в полночь по Москве.
 const Daily = (() => {
   const FIRST = '2026-10-01';          // самый ранний день в календаре
-  const ORDER = ['suguru', 'sudoku', 'killer'];
+  const ORDER = ['suguru', 'sudoku'];
   const KEY = () => Profiles.key('logicgames-daily');
   const CACHE = 'logicgames-daily-cache';  // готовые поля, общие для всех профилей
   const MAX_FREEZE = 2;
@@ -914,6 +920,8 @@ const Daily = (() => {
   // ----- поля задач дня -----
   // строятся генератором с зерном «игра + дата» (см. DailyGen), готовые хранятся на устройстве
   const readCache = () => { let c = null; try { c = JSON.parse(localStorage.getItem(CACHE) || 'null'); } catch (e) {} return c && c.v === 1 ? c : { v: 1, items: {} }; };
+  // поля игр, которых больше нет в задаче дня (киллер-судоку), из кэша убираем
+  (() => { const c = readCache(), ks = Object.keys(c.items).filter(k => !ORDER.includes(k.split(':')[0])); if (ks.length) { ks.forEach(k => delete c.items[k]); try { localStorage.setItem(CACHE, JSON.stringify(c)); } catch (e) {} } })();
   async function puzzle(gid, date) {
     const k = gid + ':' + date;
     let c = readCache();
@@ -929,6 +937,8 @@ const Daily = (() => {
 
   // ----- что решено -----
   // st.s[дата][игра] = { at: дата решения по Москве, t: секунды, h: подсказки, m: ошибки }
+  // В истории могут быть и игры, которых в задаче дня уже нет (киллер-судоку): они остаются
+  // в серии и в счётчиках, чтобы прошлые дни и достижения не пропали.
   let st = null;
   function load() {
     try { st = JSON.parse(localStorage.getItem(KEY()) || 'null'); } catch (e) {}
@@ -936,7 +946,7 @@ const Daily = (() => {
   }
   function save() { if (Profiles.locked) return; try { localStorage.setItem(KEY(), JSON.stringify(st)); } catch (e) {} }
   const rec = (d, gid) => (st.s[d] || {})[gid];
-  const onTime = d => ORDER.some(g => { const r = rec(d, g); return r && r.at === d; });
+  const onTime = d => Object.values(st.s[d] || {}).some(r => r && r.at === d);
 
   // Серия: день засчитан, если в этот же день (по Москве) решена хотя бы одна его задача.
   // Заморозки: одна есть с самого начала, каждый понедельник добавляется ещё одна, копить можно до двух.
@@ -961,12 +971,11 @@ const Daily = (() => {
   function stats() {
     let total = 0, solo = 0, late = 0, full = 0;
     for (const [d, gs] of Object.entries(st.s)) {
-      let same = 0;
-      for (const g of ORDER) {
-        const r = gs[g]; if (!r) continue;
-        total++; if (!r.h) solo++; if (r.at !== d) late++; else same++;
+      for (const r of Object.values(gs)) {
+        if (!r) continue;
+        total++; if (!r.h) solo++; if (r.at !== d) late++;
       }
-      if (same === ORDER.length) full++;
+      if (ORDER.every(g => gs[g] && gs[g].at === d)) full++;
     }
     return { total, solo, late, full };
   }
@@ -979,7 +988,7 @@ const Daily = (() => {
     let html;
     if (date !== t) html = `<p class="dl-note">${date < t ? 'Пропущенный день' : 'День'} отмечен в календаре. Серию прошлые дни не продлевают, но достижения за задачи дня считаются.</p>`;
     else if (s.streak > before) html = `<div class="dl-win"><span class="dl-fire">${FLAME}</span><div><b>${n(s.streak, 'день', 'дня', 'дней')} подряд</b><small>${s.streak === 1 ? 'Серия началась! Завтра будет новая задача.' : 'Серия продлена, так держать!'}</small></div></div>`;
-    else html = `<div class="dl-win"><span class="dl-fire">${FLAME}</span><div><b>${n(s.streak, 'день', 'дня', 'дней')} подряд</b><small>${left.length ? `Осталось ${n(left.length, 'задача', 'задачи', 'задач')} этого дня` : 'Все три задачи дня решены!'}</small></div></div>`;
+    else html = `<div class="dl-win"><span class="dl-fire">${FLAME}</span><div><b>${n(s.streak, 'день', 'дня', 'дней')} подряд</b><small>${left.length ? `Осталось ${n(left.length, 'задача', 'задачи', 'задач')} этого дня` : 'Обе задачи дня решены!'}</small></div></div>`;
     return { title: date === t ? 'Задача дня решена!' : `${human(date)}: решено!`, html, first };
   }
 
@@ -989,7 +998,7 @@ const Daily = (() => {
     return [
       { id: 'daily-streak', group: 'daily', icon: 'flame', title: 'Огонёк', tiers: [3, 7, 30, 100], val: () => streak().best, desc: t => `Решай задачу дня ${n(t, 'день', 'дня', 'дней')} подряд` },
       { id: 'daily-count', group: 'daily', icon: 'calendar', title: 'Задачи дня', tiers: [1, 10, 50, 200], val: () => s().total, desc: t => (t === 1 ? 'Реши первую задачу дня' : `Реши ${n(t, 'задачу', 'задачи', 'задач')} дня`) },
-      { id: 'daily-full', group: 'daily', icon: 'triple', title: 'Полный день', tiers: [1, 7, 30], val: () => s().full, desc: t => `Реши все три задачи дня в тот же день${t > 1 ? ` ${n(t, 'раз', 'раза', 'раз')}` : ''}` },
+      { id: 'daily-full', group: 'daily', icon: 'triple', title: 'Полный день', tiers: [1, 7, 30], val: () => s().full, desc: t => `Реши обе задачи дня в тот же день${t > 1 ? ` ${n(t, 'раз', 'раза', 'раз')}` : ''}` },
       { id: 'daily-solo', group: 'daily', icon: 'bulb', title: 'Ясная голова', tiers: [5, 25, 100], val: () => s().solo, desc: t => `Реши ${n(t, 'задачу', 'задачи', 'задач')} дня без подсказок` },
       { id: 'daily-late', group: 'daily', icon: 'rewind', title: 'Наверстаю', tiers: [1, 5, 20], val: () => s().late, desc: t => `Реши ${n(t, 'пропущенную задачу', 'пропущенные задачи', 'пропущенных задач')} из календаря` },
       { id: 'daily-freeze', group: 'daily', icon: 'snow', title: 'Морозоустойчивость', tiers: [1], val: () => streak().savedByFreeze, desc: () => `Заморозка спасла серию, и ты ${Profiles.G('продолжила', 'продолжил')} её` },
@@ -1019,8 +1028,8 @@ const Daily = (() => {
       $('dbExit').onclick = () => { const a = GAMES[cur()].app; if (a) a.leaveDaily(); };
     } else {
       const done = ORDER.filter(g => rec(t, g)).length;
-      const sub = s.todayDone ? (done < 3 ? `Серия продлена · решено ${done} из 3` : 'Все три решены, до завтра!')
-        : s.streak ? 'Реши одну из трёх, продли серию' : 'Реши одну из трёх и начни серию';
+      const sub = s.todayDone ? (done < ORDER.length ? `Серия продлена · решено ${done} из ${ORDER.length}` : 'Обе решены, до завтра!')
+        : s.streak ? 'Реши одну из двух, продли серию' : 'Реши одну из двух и начни серию';
       bar.className = `daily-bar ${s.todayDone ? 'lit' : s.streak ? 'warn' : ''}`;
       bar.innerHTML = `<button class="db-main" id="dbOpen"><span class="db-flame">${FLAME}<b>${s.streak}</b></span>
         <span class="db-txt"><b>Задача дня</b><small>${sub}</small></span>
@@ -1053,7 +1062,7 @@ const Daily = (() => {
     for (let k = 0; k < dow(first); k++) cells += '<span></span>';
     for (let dd = 1; dd <= dim; dd++) {
       const d = `${month}-${String(dd).padStart(2, '0')}`, gs = st.s[d] || {}, cnt = ORDER.filter(g => gs[g]).length;
-      const cls = [d === t ? 'today' : '', d === selDay ? 'sel' : '', onTime(d) ? 'fire' : cnt ? 'late' : '', s.frozen.has(d) ? 'frozen' : '', cnt === 3 ? 'full' : '', d > t || d < FIRST ? 'off' : ''].filter(Boolean).join(' ');
+      const cls = [d === t ? 'today' : '', d === selDay ? 'sel' : '', onTime(d) ? 'fire' : cnt ? 'late' : '', s.frozen.has(d) ? 'frozen' : '', cnt === ORDER.length ? 'full' : '', d > t || d < FIRST ? 'off' : ''].filter(Boolean).join(' ');
       cells += `<button class="cal-d ${cls}" data-d="${d}" ${d > t || d < FIRST ? 'disabled' : ''}><b>${dd}</b>${s.frozen.has(d) ? `<span class="cal-snow">${SNOW}</span>` : `<span class="cal-dots">${ORDER.map(g => `<i class="${gs[g] ? 'on' : ''}"></i>`).join('')}</span>`}</button>`;
     }
     const prevM = addDays(first, -1).slice(0, 7), nextM = addDays(`${month}-${dim}`, 1).slice(0, 7);
@@ -1077,8 +1086,8 @@ const Daily = (() => {
       </div>
       <div class="dl-sum"><div><b>${x.total}</b><small>${plural(x.total, 'задача решена', 'задачи решено', 'задач решено')}</small></div><div><b>${x.full}</b><small>${plural(x.full, 'полный день', 'полных дня', 'полных дней')}</small></div><div><b>${x.solo}</b><small>без подсказок</small></div></div>
       <details class="dl-rules"><summary>Как считается серия</summary>
-        <p>Каждый день в полночь по Москве появляются три новые задачи, по одной в каждой игре. Они одинаковые у всех игроков и сложнее обычных.</p>
-        <p>День засчитывается в серию, если в этот же день решена хотя бы одна из трёх задач.</p>
+        <p>Каждый день в полночь по Москве появляются две новые задачи: Сугуру и Судоку. Они одинаковые у всех игроков и сложнее обычных.</p>
+        <p>День засчитывается в серию, если в этот же день решена хотя бы одна из двух задач.</p>
         <p>Заморозка спасает серию, если пропустить день: она срабатывает сама. Одна заморозка есть сразу, ещё одна добавляется каждый понедельник, копить можно до двух.</p>
         <p>Пропущенные дни можно решить из календаря: они отмечаются и идут в достижения, но серию не восстанавливают.</p>
       </details>`, 'daily');
@@ -1106,21 +1115,11 @@ const Daily = (() => {
 const GAMES = {
   suguru: { title: 'Сугуру', size: '9×9', about: 'Области с числами, одинаковые не касаются', key: 'suguru-dalya-v1', app: null },
   sudoku: { title: 'Судоку', size: '12×12', about: 'Числа 1–12 в строках, столбцах и блоках', key: 'sudoku12-dalya-v1', app: null },
-  killer: { title: 'Киллер-судоку', brand: 'Киллер', size: '9×9', about: 'Судоку, где вместо цифр подсказками служат суммы', key: 'killer-dalya-v1', app: null },
   nonogram: { title: 'Нонограммы', brand: 'Ноно', size: '15–25', about: 'Японский кроссворд: закрась клетки по числам, и проступит картинка', key: 'nonogram-dalya-v1', app: null },
 };
 
 Track.register('suguru', { title: 'Сугуру', speed: [600, 360, 240] });
 Track.register('sudoku', { title: 'Судоку 12×12', speed: [2100, 1380, 900] });
-Track.register('killer', {
-  title: 'Киллер-судоку', speed: [1800, 1200, 780],
-  extra: (g, n) => [
-    { id: 'killer-cages', icon: 'calc', title: 'Калькулятор', tiers: [50, 250, 1000], val: () => (g().extra || {}).cages || 0,
-      desc: t => `Верно заполни ${n(t, 'клетку-сумму', 'клетки-суммы', 'клеток-сумм')}` },
-    { id: 'killer-cold', icon: 'snow', title: 'Хладнокровие', tiers: [1, 5, 20], val: () => (g().perfect || {}).hard || 0,
-      desc: t => `Реши сложное киллер-судоку без подсказок и ошибок${t > 1 ? ` ${n(t, 'раз', 'раза', 'раз')}` : ''}` },
-  ],
-});
 Track.register('nonogram', {
   title: 'Нонограммы', speed: [1500, 900, 540],
   extra: (g, n) => [
