@@ -14,8 +14,8 @@ read = lambda p: (src / p).read_text()
 
 # порядок важен: общее, профили и достижения, генерация, задача дня, список игр, переключатель
 CORE = ['common.js', 'profile.js', 'achievements.js', 'dailygen.js', 'gen.js', 'daily.js', 'games.js', 'shell.js', 'boot.js']
-ENGINES = {'suguru': 'engine.js', 'sudoku': 'sudoku-engine.js', 'killer': 'killer-engine.js', 'nonogram': 'nonogram-engine.js'}
-APPS = {'suguru': 'app.js', 'sudoku': 'sudoku-app.js', 'killer': 'killer-app.js', 'nonogram': 'nonogram-app.js'}
+ENGINES = {'suguru': 'engine.js', 'sudoku': 'sudoku-engine.js', 'nonogram': 'nonogram-engine.js'}
+APPS = {'suguru': 'app.js', 'sudoku': 'sudoku-app.js', 'nonogram': 'nonogram-app.js'}
 
 def strip_exports(code):
     lines = [l for l in code.split('\n') if not l.startswith("if (typeof module !== 'undefined') module.exports")]

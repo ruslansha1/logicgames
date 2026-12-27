@@ -27,7 +27,7 @@
 - `common.js` — общее: шторка, сердечки, условие получения подсказки (объект `HintGate`, одно на все игры).
 - `games.js` — список игр, их достижения и загрузчик кода игр (`Loader`).
 - `gen.js`, `worker.js`, `dailygen.js` — запуск генераторов в фоновом потоке и воспроизводимая генерация задач дня.
-- `engine.js`, `app.js` — Сугуру; `sudoku-engine.js`, `sudoku-app.js` — Судоку 12×12; `killer-engine.js`, `killer-app.js` — Киллер-судоку; `nonogram-engine.js`, `nonogram-app.js` — Нонограммы.
+- `engine.js`, `app.js` — Сугуру; `sudoku-engine.js`, `sudoku-app.js` — Судоку 12×12; `nonogram-engine.js`, `nonogram-app.js` — Нонограммы.
 - `profile.js` — профили игроков (`Profiles`): ключи хранилища получают суффикс `@<id профиля>`.
 - `achievements.js` — статистика и достижения (`Track`), витрина и окно профиля.
 - `daily.js` — задача дня (`Daily`). Важно: поле дня зависит от кода генераторов и `dailygen.js`, поэтому их правки меняют задачи дня (уже открытые поля хранятся в кэше на устройстве).

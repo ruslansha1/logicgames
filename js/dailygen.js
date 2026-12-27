@@ -16,12 +16,11 @@ const DailyGen = (() => {
     };
   }
   const count = a => a.reduce((s, v) => s + (v ? 1 : 0), 0);
-  const ENG = { suguru: () => Suguru, sudoku: () => Sudoku12, killer: () => Killer, nonogram: () => Nonogram };
+  const ENG = { suguru: () => Suguru, sudoku: () => Sudoku12, nonogram: () => Nonogram };
   // из нескольких «сложных» берём самую трудную: где чаще нужны приёмы сложнее одиночек
   const GEN = {
     suguru: { tries: 4, make: () => Suguru.generate('hard'), score: p => Suguru.logicSolve(Suguru.buildGeo(p.reg), p.givens, 2).tricks * 10 - count(p.givens) },
     sudoku: { tries: 3, make: () => Sudoku12.generate('hard'), score: p => Sudoku12.logicSolve(p.givens, 2).tricks * 10 - count(p.givens) },
-    killer: { tries: 2, make: () => Killer.generate('hard'), score: p => Killer.logicSolve(p.givens, Killer.buildGeo(p.cages), 3).tricks * 10 - p.cages.length },
   };
   function build(gid, date) {
     const g = GEN[gid], orig = Math.random;

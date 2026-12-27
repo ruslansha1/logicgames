@@ -4,7 +4,7 @@
 // игроков и на всех телефонах в один день одинаковые задачи. День меняется в полночь по Москве.
 const Daily = (() => {
   const FIRST = '2026-10-01';          // самый ранний день в календаре
-  const ORDER = ['suguru', 'sudoku', 'killer'];
+  const ORDER = ['suguru', 'sudoku'];
   const KEY = () => Profiles.key('logicgames-daily');
   const CACHE = 'logicgames-daily-cache';  // готовые поля, общие для всех профилей
   const MAX_FREEZE = 2;
@@ -26,6 +26,8 @@ const Daily = (() => {
   // ----- поля задач дня -----
   // строятся генератором с зерном «игра + дата» (см. DailyGen), готовые хранятся на устройстве
   const readCache = () => { let c = null; try { c = JSON.parse(localStorage.getItem(CACHE) || 'null'); } catch (e) {} return c && c.v === 1 ? c : { v: 1, items: {} }; };
+  // поля игр, которых больше нет в задаче дня (киллер-судоку), из кэша убираем
+  (() => { const c = readCache(), ks = Object.keys(c.items).filter(k => !ORDER.includes(k.split(':')[0])); if (ks.length) { ks.forEach(k => delete c.items[k]); try { localStorage.setItem(CACHE, JSON.stringify(c)); } catch (e) {} } })();
   async function puzzle(gid, date) {
     const k = gid + ':' + date;
     let c = readCache();
@@ -41,6 +43,8 @@ const Daily = (() => {
 
   // ----- что решено -----
   // st.s[дата][игра] = { at: дата решения по Москве, t: секунды, h: подсказки, m: ошибки }
+  // В истории могут быть и игры, которых в задаче дня уже нет (киллер-судоку): они остаются
+  // в серии и в счётчиках, чтобы прошлые дни и достижения не пропали.
   let st = null;
   function load() {
     try { st = JSON.parse(localStorage.getItem(KEY()) || 'null'); } catch (e) {}
@@ -48,7 +52,7 @@ const Daily = (() => {
   }
   function save() { if (Profiles.locked) return; try { localStorage.setItem(KEY(), JSON.stringify(st)); } catch (e) {} }
   const rec = (d, gid) => (st.s[d] || {})[gid];
-  const onTime = d => ORDER.some(g => { const r = rec(d, g); return r && r.at === d; });
+  const onTime = d => Object.values(st.s[d] || {}).some(r => r && r.at === d);
 
   // Серия: день засчитан, если в этот же день (по Москве) решена хотя бы одна его задача.
   // Заморозки: одна есть с самого начала, каждый понедельник добавляется ещё одна, копить можно до двух.
@@ -73,12 +77,11 @@ const Daily = (() => {
   function stats() {
     let total = 0, solo = 0, late = 0, full = 0;
     for (const [d, gs] of Object.entries(st.s)) {
-      let same = 0;
-      for (const g of ORDER) {
-        const r = gs[g]; if (!r) continue;
-        total++; if (!r.h) solo++; if (r.at !== d) late++; else same++;
+      for (const r of Object.values(gs)) {
+        if (!r) continue;
+        total++; if (!r.h) solo++; if (r.at !== d) late++;
       }
-      if (same === ORDER.length) full++;
+      if (ORDER.every(g => gs[g] && gs[g].at === d)) full++;
     }
     return { total, solo, late, full };
   }
@@ -91,7 +94,7 @@ const Daily = (() => {
     let html;
     if (date !== t) html = `<p class="dl-note">${date < t ? 'Пропущенный день' : 'День'} отмечен в календаре. Серию прошлые дни не продлевают, но достижения за задачи дня считаются.</p>`;
     else if (s.streak > before) html = `<div class="dl-win"><span class="dl-fire">${FLAME}</span><div><b>${n(s.streak, 'день', 'дня', 'дней')} подряд</b><small>${s.streak === 1 ? 'Серия началась! Завтра будет новая задача.' : 'Серия продлена, так держать!'}</small></div></div>`;
-    else html = `<div class="dl-win"><span class="dl-fire">${FLAME}</span><div><b>${n(s.streak, 'день', 'дня', 'дней')} подряд</b><small>${left.length ? `Осталось ${n(left.length, 'задача', 'задачи', 'задач')} этого дня` : 'Все три задачи дня решены!'}</small></div></div>`;
+    else html = `<div class="dl-win"><span class="dl-fire">${FLAME}</span><div><b>${n(s.streak, 'день', 'дня', 'дней')} подряд</b><small>${left.length ? `Осталось ${n(left.length, 'задача', 'задачи', 'задач')} этого дня` : 'Обе задачи дня решены!'}</small></div></div>`;
     return { title: date === t ? 'Задача дня решена!' : `${human(date)}: решено!`, html, first };
   }
 
@@ -101,7 +104,7 @@ const Daily = (() => {
     return [
       { id: 'daily-streak', group: 'daily', icon: 'flame', title: 'Огонёк', tiers: [3, 7, 30, 100], val: () => streak().best, desc: t => `Решай задачу дня ${n(t, 'день', 'дня', 'дней')} подряд` },
       { id: 'daily-count', group: 'daily', icon: 'calendar', title: 'Задачи дня', tiers: [1, 10, 50, 200], val: () => s().total, desc: t => (t === 1 ? 'Реши первую задачу дня' : `Реши ${n(t, 'задачу', 'задачи', 'задач')} дня`) },
-      { id: 'daily-full', group: 'daily', icon: 'triple', title: 'Полный день', tiers: [1, 7, 30], val: () => s().full, desc: t => `Реши все три задачи дня в тот же день${t > 1 ? ` ${n(t, 'раз', 'раза', 'раз')}` : ''}` },
+      { id: 'daily-full', group: 'daily', icon: 'triple', title: 'Полный день', tiers: [1, 7, 30], val: () => s().full, desc: t => `Реши обе задачи дня в тот же день${t > 1 ? ` ${n(t, 'раз', 'раза', 'раз')}` : ''}` },
       { id: 'daily-solo', group: 'daily', icon: 'bulb', title: 'Ясная голова', tiers: [5, 25, 100], val: () => s().solo, desc: t => `Реши ${n(t, 'задачу', 'задачи', 'задач')} дня без подсказок` },
       { id: 'daily-late', group: 'daily', icon: 'rewind', title: 'Наверстаю', tiers: [1, 5, 20], val: () => s().late, desc: t => `Реши ${n(t, 'пропущенную задачу', 'пропущенные задачи', 'пропущенных задач')} из календаря` },
       { id: 'daily-freeze', group: 'daily', icon: 'snow', title: 'Морозоустойчивость', tiers: [1], val: () => streak().savedByFreeze, desc: () => `Заморозка спасла серию, и ты ${Profiles.G('продолжила', 'продолжил')} её` },
@@ -131,8 +134,8 @@ const Daily = (() => {
       $('dbExit').onclick = () => { const a = GAMES[cur()].app; if (a) a.leaveDaily(); };
     } else {
       const done = ORDER.filter(g => rec(t, g)).length;
-      const sub = s.todayDone ? (done < 3 ? `Серия продлена · решено ${done} из 3` : 'Все три решены, до завтра!')
-        : s.streak ? 'Реши одну из трёх, продли серию' : 'Реши одну из трёх и начни серию';
+      const sub = s.todayDone ? (done < ORDER.length ? `Серия продлена · решено ${done} из ${ORDER.length}` : 'Обе решены, до завтра!')
+        : s.streak ? 'Реши одну из двух, продли серию' : 'Реши одну из двух и начни серию';
       bar.className = `daily-bar ${s.todayDone ? 'lit' : s.streak ? 'warn' : ''}`;
       bar.innerHTML = `<button class="db-main" id="dbOpen"><span class="db-flame">${FLAME}<b>${s.streak}</b></span>
         <span class="db-txt"><b>Задача дня</b><small>${sub}</small></span>
@@ -165,7 +168,7 @@ const Daily = (() => {
     for (let k = 0; k < dow(first); k++) cells += '<span></span>';
     for (let dd = 1; dd <= dim; dd++) {
       const d = `${month}-${String(dd).padStart(2, '0')}`, gs = st.s[d] || {}, cnt = ORDER.filter(g => gs[g]).length;
-      const cls = [d === t ? 'today' : '', d === selDay ? 'sel' : '', onTime(d) ? 'fire' : cnt ? 'late' : '', s.frozen.has(d) ? 'frozen' : '', cnt === 3 ? 'full' : '', d > t || d < FIRST ? 'off' : ''].filter(Boolean).join(' ');
+      const cls = [d === t ? 'today' : '', d === selDay ? 'sel' : '', onTime(d) ? 'fire' : cnt ? 'late' : '', s.frozen.has(d) ? 'frozen' : '', cnt === ORDER.length ? 'full' : '', d > t || d < FIRST ? 'off' : ''].filter(Boolean).join(' ');
       cells += `<button class="cal-d ${cls}" data-d="${d}" ${d > t || d < FIRST ? 'disabled' : ''}><b>${dd}</b>${s.frozen.has(d) ? `<span class="cal-snow">${SNOW}</span>` : `<span class="cal-dots">${ORDER.map(g => `<i class="${gs[g] ? 'on' : ''}"></i>`).join('')}</span>`}</button>`;
     }
     const prevM = addDays(first, -1).slice(0, 7), nextM = addDays(`${month}-${dim}`, 1).slice(0, 7);
@@ -189,8 +192,8 @@ const Daily = (() => {
       </div>
       <div class="dl-sum"><div><b>${x.total}</b><small>${plural(x.total, 'задача решена', 'задачи решено', 'задач решено')}</small></div><div><b>${x.full}</b><small>${plural(x.full, 'полный день', 'полных дня', 'полных дней')}</small></div><div><b>${x.solo}</b><small>без подсказок</small></div></div>
       <details class="dl-rules"><summary>Как считается серия</summary>
-        <p>Каждый день в полночь по Москве появляются три новые задачи, по одной в каждой игре. Они одинаковые у всех игроков и сложнее обычных.</p>
-        <p>День засчитывается в серию, если в этот же день решена хотя бы одна из трёх задач.</p>
+        <p>Каждый день в полночь по Москве появляются две новые задачи: Сугуру и Судоку. Они одинаковые у всех игроков и сложнее обычных.</p>
+        <p>День засчитывается в серию, если в этот же день решена хотя бы одна из двух задач.</p>
         <p>Заморозка спасает серию, если пропустить день: она срабатывает сама. Одна заморозка есть сразу, ещё одна добавляется каждый понедельник, копить можно до двух.</p>
         <p>Пропущенные дни можно решить из календаря: они отмечаются и идут в достижения, но серию не восстанавливают.</p>
       </details>`, 'daily');
